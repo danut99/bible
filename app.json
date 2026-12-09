@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "Un răgaz",
+    "slug": "un-ragaz",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#101D19"
+  }
+}
