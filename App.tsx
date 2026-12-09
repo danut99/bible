@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Defs, LinearGradient as SvgGradient, Stop, Path, Ellipse } from 'react-native-svg';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -199,12 +200,27 @@ function Opening() {
   );
 }
 
+const cushionShape = 'M 28 8 C 17 4 7 10 7 20 C 1 25 2 38 8 44 C 8 55 18 61 30 58 C 48 63 65 58 84 60 C 103 63 122 59 140 60 C 161 63 179 59 199 60 C 220 63 240 59 258 60 C 277 62 293 58 309 60 C 322 63 333 56 333 46 C 339 39 339 25 332 19 C 332 10 322 5 311 9 C 292 5 276 10 258 8 C 238 5 222 10 202 8 C 181 6 162 10 141 8 C 122 6 105 10 85 8 C 66 5 47 10 28 8 Z';
+
 function HomeAction({ label, onPress, evening = false }: { label: string; onPress: () => void; evening?: boolean }) {
+  const gradientId = evening ? 'eveningCushion' : 'morningCushion';
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [
-      styles.homeButton, evening && styles.homeButtonEvening, pressed && styles.pressed,
-    ]}>
-      <LinearGradient pointerEvents="none" colors={evening ? ['#75805d', '#505d42'] : ['#f8dfae', '#e3b976']} style={styles.homeButtonSurface} />
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.homeButton, pressed && styles.pressed]}>
+      <Svg pointerEvents="none" width="100%" height="100%" viewBox="0 0 340 70" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
+        <Defs>
+          <SvgGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={evening ? '#a7b493' : '#fff0d0'} />
+            <Stop offset="0.55" stopColor={evening ? '#748464' : '#ead1a2'} />
+            <Stop offset="1" stopColor={evening ? '#647457' : '#d7b986'} />
+          </SvgGradient>
+        </Defs>
+        <Path d={cushionShape} fill={evening ? '#3d4d36' : '#a7895e'} transform="translate(0 5)" />
+        <Path d={cushionShape} fill={`url(#${gradientId})`} stroke={evening ? '#adbda1' : '#faeccf'} strokeWidth="1.5" />
+        <Path d="M 34 14 C 90 9 137 15 184 12 C 229 9 274 14 306 13" fill="none" stroke={evening ? '#e5eedc' : '#fff8e9'} strokeOpacity="0.28" strokeWidth="3" strokeLinecap="round" />
+        <Ellipse cx="38" cy="34" rx="19" ry="19" fill={evening ? '#526548' : '#cf9c5e'} />
+        <Ellipse cx="38" cy="32" rx="16" ry="16" fill={evening ? '#809271' : '#ebc38a'} />
+      </Svg>
+      <Text pointerEvents="none" style={[styles.homeBadgeSymbol, evening && styles.homeBadgeSymbolEvening]}>{evening ? '\u263e' : '\u2600'}</Text>
       <Text style={[styles.homeButtonText, evening && styles.homeButtonTextEvening]}>{label}</Text>
     </Pressable>
   );
@@ -253,13 +269,13 @@ const styles = StyleSheet.create({
     textShadowColor: '#18231fb0', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 8 },
   homeDescription: { color: '#fff9e9', fontFamily: rounded, fontSize: 16, lineHeight: 24, textAlign: 'center', maxWidth: 330,
     textShadowColor: '#1b2926ed', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 7 },
-  homeActions: { alignItems: 'center', gap: 10, paddingVertical: 5 },
-  homeButton: { width: '100%', minHeight: 53, borderRadius: 24, justifyContent: 'center', alignItems: 'center',
-    backgroundColor: '#ddb578', borderWidth: 1, borderColor: '#f8e6be', boxShadow: '0px 4px 0px #a17d4f, 0px 8px 14px #1a241e55' },
-  homeButtonEvening: { backgroundColor: '#596747', borderColor: '#9da684', boxShadow: '0px 4px 0px #394730, 0px 8px 14px #1a241e55' },
-  homeButtonSurface: { ...StyleSheet.absoluteFill, borderRadius: 23 },
-  homeButtonText: { color: '#493b28', fontFamily: rounded, fontSize: 16, fontWeight: '700', textAlign: 'center', paddingHorizontal: 12, paddingVertical: 12 },
-  homeButtonTextEvening: { color: '#fff6df' },
+  homeActions: { alignItems: 'center', gap: 3, paddingVertical: 5 },
+  homeButton: { width: '100%', minHeight: 65, justifyContent: 'center', alignItems: 'center' },
+  homeBadgeSymbol: { position: 'absolute', left: '7%', color: '#fff8e3', fontSize: 22, lineHeight: 28, textAlign: 'center', width: '8.5%' },
+  homeBadgeSymbolEvening: { color: '#fff2d6', fontSize: 25 },
+  homeButtonText: { color: '#493b28', fontFamily: rounded, fontSize: 16, fontWeight: '700', textAlign: 'center',
+    paddingLeft: 52, paddingRight: 20, paddingVertical: 17 },
+  homeButtonTextEvening: { color: '#fff8e7' },
   homeLink: { color: '#fff0d2', fontFamily: rounded, fontSize: 14, fontWeight: '600', paddingVertical: 7, textAlign: 'center',
     textShadowColor: '#17221dd9', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 5 },
   chapter: { paddingHorizontal: 25 },
