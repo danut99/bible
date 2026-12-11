@@ -1,11 +1,28 @@
 import { useEffect, useState } from 'react';
-import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { getDevotionalById, getWeekDays, type DailyDevotional, type DailyLog, type MomentKind } from './daily';
 import { strings, type Lang } from './i18n';
 import { fonts, PlushButton } from './Plush';
 import { formatShareMessage, shareText } from './share';
 import { getFeedItemById } from './verses';
+
+export type GoodThingEntry = {
+  id: string;
+  dateKey: string;
+  text: string;
+};
+
+function formatShortDate(dateKey: string, lang: Lang) {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  if (!y || !m || !d) return dateKey;
+  const date = new Date(y, m - 1, d);
+  try {
+    return date.toLocaleDateString(lang === 'ro' ? 'ro-RO' : 'en-US', { day: 'numeric', month: 'short' });
+  } catch {
+    return dateKey;
+  }
+}
 
 const durations = [60, 120, 180] as const;
 
@@ -65,6 +82,7 @@ export function DailyMomentFlow({
   devotional,
   stage,
   saved,
+  initialGoodThing,
   onToggleSave,
   onStageChange,
   onComplete,
@@ -74,15 +92,21 @@ export function DailyMomentFlow({
   devotional: DailyDevotional;
   stage: 0 | 1 | 2;
   saved: boolean;
+  initialGoodThing?: string;
   onToggleSave: () => void;
   onStageChange: (next: 0 | 1 | 2) => void;
-  onComplete: () => void;
+  onComplete: (goodThing?: string) => void;
 }) {
   const t = strings[lang];
   const [selectedSeconds, setSelectedSeconds] = useState<number>(60);
   const [remaining, setRemaining] = useState<number>(60);
   const [running, setRunning] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [goodThingDraft, setGoodThingDraft] = useState(initialGoodThing ?? '');
+
+  useEffect(() => {
+    setGoodThingDraft(initialGoodThing ?? '');
+  }, [initialGoodThing, kind]);
 
   async function handleShare() {
     const quoted = lang === 'ro' ? `„${devotional.verse}”` : `“${devotional.verse}”`;
@@ -225,6 +249,21 @@ export function DailyMomentFlow({
             <Text style={styles.eyebrow}>{t.prayerEyebrow}</Text>
             <Text accessibilityRole="header" style={styles.prayerText}>{devotional.prayer}</Text>
 
+            {kind === 'evening' && (
+              <View style={styles.goodInputBox}>
+                <Text style={styles.goodInputLabel}>{t.goodThingLabel}</Text>
+                <TextInput
+                  value={goodThingDraft}
+                  onChangeText={setGoodThingDraft}
+                  placeholder={t.goodThingPlaceholder}
+                  placeholderTextColor="#9c8d7a"
+                  maxLength={140}
+                  returnKeyType="done"
+                  style={styles.goodInput}
+                />
+              </View>
+            )}
+
             <View style={styles.timerBox}>
               <View style={styles.durationRow}>
                 {durations.map((sec) => {
@@ -260,7 +299,7 @@ export function DailyMomentFlow({
 
       {stage === 0 && <PlushButton label={t.continueBtn} onPress={() => onStageChange(1)} tone={kind === 'evening' ? 'moss' : 'honey'} />}
       {stage === 1 && <PlushButton label={t.nextBtn} onPress={() => onStageChange(2)} tone={kind === 'evening' ? 'moss' : 'honey'} />}
-      {stage === 2 && <PlushButton label={t.finishMomentBtn} onPress={onComplete} tone={kind === 'evening' ? 'moss' : 'honey'} />}
+      {stage === 2 && <PlushButton label={t.finishMomentBtn} onPress={() => onComplete(kind === 'evening' ? goodThingDraft.trim() : undefined)} tone={kind === 'evening' ? 'moss' : 'honey'} />}
 
       {stage > 0 && (
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => onStageChange((stage - 1) as 0 | 1)}>
@@ -275,17 +314,25 @@ type SavedEntry = { id: string; reference: string; title?: string; verse: string
 
 export function SavedVersesView({
   savedIds,
+  goodThings,
   lang,
   onToggleSave,
+  onAddGoodThing,
+  onDeleteGoodThing,
   onBack,
 }: {
   savedIds: string[];
+  goodThings: GoodThingEntry[];
   lang: Lang;
   onToggleSave: (id: string) => void;
+  onAddGoodThing: (text: string) => void;
+  onDeleteGoodThing: (id: string) => void;
   onBack: () => void;
 }) {
   const t = strings[lang];
+  const [tab, setTab] = useState<'verses' | 'good'>('verses');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [newGood, setNewGood] = useState('');
   const items = savedIds
     .slice()
     .reverse()
@@ -298,78 +345,160 @@ export function SavedVersesView({
     })
     .filter((item): item is SavedEntry => Boolean(item));
 
+  function submitGood() {
+    const trimmed = newGood.trim();
+    if (!trimmed) return;
+    onAddGoodThing(trimmed);
+    setNewGood('');
+  }
+
   return (
     <View style={styles.savedWrap}>
-      <Text accessibilityRole="header" style={styles.savedHeading}>{t.savedLabel}</Text>
-      {items.length === 0 ? (
-        <View style={styles.card}>
-          <View style={styles.cardBody}>
-            <Text style={styles.eyebrow}>{t.savedEmptyEyebrow}</Text>
-            <Text style={styles.title}>{t.savedEmptyTitle}</Text>
-            <Text style={styles.bodyText}>{t.savedEmptyBody}</Text>
+      <Text accessibilityRole="header" style={styles.savedHeading}>{tab === 'verses' ? t.savedLabel : t.savedTabGood}</Text>
+
+      <View style={styles.savedTabs} accessibilityRole="tablist">
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityState={{ selected: tab === 'verses' }}
+          onPress={() => setTab('verses')}
+          style={[styles.savedTabPill, tab === 'verses' && styles.savedTabPillActive]}
+        >
+          <Text style={[styles.savedTabText, tab === 'verses' && styles.savedTabTextActive]}>
+            {t.savedTabVerses}{items.length > 0 ? ` (${items.length})` : ''}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityState={{ selected: tab === 'good' }}
+          onPress={() => setTab('good')}
+          style={[styles.savedTabPill, tab === 'good' && styles.savedTabPillActive]}
+        >
+          <Text style={[styles.savedTabText, tab === 'good' && styles.savedTabTextActive]}>
+            {t.savedTabGood}{goodThings.length > 0 ? ` (${goodThings.length})` : ''}
+          </Text>
+        </Pressable>
+      </View>
+
+      {tab === 'verses' ? (
+        items.length === 0 ? (
+          <View style={styles.card}>
+            <View style={styles.cardBody}>
+              <Text style={styles.eyebrow}>{t.savedEmptyEyebrow}</Text>
+              <Text style={styles.title}>{t.savedEmptyTitle}</Text>
+              <Text style={styles.bodyText}>{t.savedEmptyBody}</Text>
+            </View>
           </View>
-        </View>
-      ) : (
-        <View style={styles.savedList}>
-          {items.map((item) => (
-            <View key={item.id} style={styles.savedCard}>
-              <View style={styles.savedCardTop}>
-                <Text style={styles.eyebrow}>{item.reference}</Text>
-                <View style={styles.savedCardActions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t.shareA11y}
-                    hitSlop={10}
-                    onPress={async () => {
-                      const res = await shareText(formatShareMessage({ title: item.title, text: item.verse, reference: item.reference }));
-                      if (res === 'copied') {
-                        setCopiedId(item.id);
-                        setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1800);
-                      }
-                    }}
-                    style={({ pressed }) => [styles.unsaveBtn, pressed && styles.timerButtonPressed]}
-                  >
-                    {copiedId === item.id ? (
-                      <Text style={styles.copiedTiny}>{t.copiedBtn}</Text>
-                    ) : (
-                      <Svg width={15} height={15} viewBox="0 0 24 24">
+        ) : (
+          <View style={styles.savedList}>
+            {items.map((item) => (
+              <View key={item.id} style={styles.savedCard}>
+                <View style={styles.savedCardTop}>
+                  <Text style={styles.eyebrow}>{item.reference}</Text>
+                  <View style={styles.savedCardActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t.shareA11y}
+                      hitSlop={10}
+                      onPress={async () => {
+                        const res = await shareText(formatShareMessage({ title: item.title, text: item.verse, reference: item.reference }));
+                        if (res === 'copied') {
+                          setCopiedId(item.id);
+                          setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1800);
+                        }
+                      }}
+                      style={({ pressed }) => [styles.unsaveBtn, pressed && styles.timerButtonPressed]}
+                    >
+                      {copiedId === item.id ? (
+                        <Text style={styles.copiedTiny}>{t.copiedBtn}</Text>
+                      ) : (
+                        <Svg width={15} height={15} viewBox="0 0 24 24">
+                          <Path
+                            d="M 12 3 V 15 M 7 8 L 12 3 L 17 8 M 5 14 V 19 A 2 2 0 0 0 7 21 H 17 A 2 2 0 0 0 19 19 V 14"
+                            fill="none"
+                            stroke="#8d6c3e"
+                            strokeWidth="2.1"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </Svg>
+                      )}
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t.removeFavoriteA11y}
+                      hitSlop={10}
+                      onPress={() => onToggleSave(item.id)}
+                      style={({ pressed }) => [styles.unsaveBtn, pressed && styles.timerButtonPressed]}
+                    >
+                      <Svg width={16} height={16} viewBox="0 0 24 24">
                         <Path
-                          d="M 12 3 V 15 M 7 8 L 12 3 L 17 8 M 5 14 V 19 A 2 2 0 0 0 7 21 H 17 A 2 2 0 0 0 19 19 V 14"
-                          fill="none"
-                          stroke="#8d6c3e"
-                          strokeWidth="2.1"
-                          strokeLinecap="round"
+                          d="M 12 20.4 C 12 20.4 4 14.9 4 9.2 C 4 6.4 6.2 4.3 8.8 4.3 C 10.4 4.3 11.4 5.1 12 6.2 C 12.6 5.1 13.6 4.3 15.2 4.3 C 17.8 4.3 20 6.4 20 9.2 C 20 14.9 12 20.4 12 20.4 Z"
+                          fill="#b86820"
+                          stroke="#b86820"
+                          strokeWidth="2"
                           strokeLinejoin="round"
                         />
                       </Svg>
-                    )}
-                  </Pressable>
+                    </Pressable>
+                  </View>
+                </View>
+                {item.title && <Text style={styles.savedTitle}>{item.title}</Text>}
+                <Text style={styles.savedVerse}>{item.verse}</Text>
+              </View>
+            ))}
+          </View>
+        )
+      ) : (
+        <View style={styles.savedList}>
+          <View style={styles.quickAddCard}>
+            <TextInput
+              value={newGood}
+              onChangeText={setNewGood}
+              placeholder={t.goodThingPlaceholder}
+              placeholderTextColor="#9c8d7a"
+              maxLength={140}
+              returnKeyType="done"
+              onSubmitEditing={submitGood}
+              style={styles.quickAddInput}
+            />
+            <Pressable
+              accessibilityRole="button"
+              onPress={submitGood}
+              style={({ pressed }) => [styles.quickAddBtn, !newGood.trim() && styles.quickAddBtnDisabled, pressed && styles.timerButtonPressed]}
+            >
+              <Text style={styles.quickAddBtnText}>{t.goodThingAddBtn}</Text>
+            </Pressable>
+          </View>
+
+          {goodThings.length === 0 ? (
+            <View style={styles.card}>
+              <View style={styles.cardBody}>
+                <Text style={styles.eyebrow}>{t.goodThingEmptyEyebrow}</Text>
+                <Text style={styles.title}>{t.goodThingEmptyTitle}</Text>
+                <Text style={styles.bodyText}>{t.goodThingEmptyBody}</Text>
+              </View>
+            </View>
+          ) : (
+            goodThings.map((entry) => (
+              <View key={entry.id} style={styles.savedCard}>
+                <View style={styles.savedCardTop}>
+                  <Text style={styles.eyebrow}>{formatShortDate(entry.dateKey, lang)}</Text>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={t.removeFavoriteA11y}
+                    accessibilityLabel={t.deleteEntryA11y}
                     hitSlop={10}
-                    onPress={() => onToggleSave(item.id)}
+                    onPress={() => onDeleteGoodThing(entry.id)}
                     style={({ pressed }) => [styles.unsaveBtn, pressed && styles.timerButtonPressed]}
                   >
-                    <Svg width={16} height={16} viewBox="0 0 24 24">
-                      <Path
-                        d="M 12 20.4 C 12 20.4 4 14.9 4 9.2 C 4 6.4 6.2 4.3 8.8 4.3 C 10.4 4.3 11.4 5.1 12 6.2 C 12.6 5.1 13.6 4.3 15.2 4.3 C 17.8 4.3 20 6.4 20 9.2 C 20 14.9 12 20.4 12 20.4 Z"
-                        fill="#b86820"
-                        stroke="#b86820"
-                        strokeWidth="2"
-                        strokeLinejoin="round"
-                      />
-                    </Svg>
+                    <Text style={styles.deleteX}>✕</Text>
                   </Pressable>
                 </View>
+                <Text style={styles.savedVerse}>{entry.text}</Text>
               </View>
-              {item.title && <Text style={styles.savedTitle}>{item.title}</Text>}
-              <Text style={styles.savedVerse}>{item.verse}</Text>
-            </View>
-          ))}
+            ))
+          )}
         </View>
       )}
-      <PlushButton label={t.backButton} onPress={onBack} tone="honey" />
     </View>
   );
 }
@@ -527,17 +656,59 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 5,
   },
-  savedWrap: { width: '100%', gap: 14, paddingTop: 72, paddingBottom: 12 },
+  savedWrap: { width: '100%', gap: 12, paddingTop: 56, paddingBottom: 14 },
   savedHeading: {
     color: '#fff8e6',
     fontFamily: fonts.semibold,
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: 24,
+    lineHeight: 30,
     textAlign: 'center',
     textShadowColor: '#101914cc',
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 6,
   },
+  savedTabs: {
+    flexDirection: 'row',
+    backgroundColor: '#1019147a',
+    borderRadius: 18,
+    padding: 4,
+    gap: 4,
+    alignSelf: 'center',
+  },
+  savedTabPill: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14 },
+  savedTabPillActive: { backgroundColor: '#fcf6ea' },
+  savedTabText: { color: '#fcf2d9c8', fontFamily: fonts.medium, fontSize: 13.5 },
+  savedTabTextActive: { color: '#2b221a', fontFamily: fonts.semibold },
+  goodInputBox: { width: '100%', gap: 5, marginTop: 2 },
+  goodInputLabel: { color: '#9c7844', fontFamily: fonts.semibold, fontSize: 10.5, letterSpacing: 1.1, textAlign: 'center' },
+  goodInput: {
+    width: '100%',
+    backgroundColor: '#f3e8d2',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    color: '#2b221a',
+    fontFamily: fonts.regular,
+    fontSize: 15,
+  },
+  quickAddCard: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fcf6ea',
+    borderRadius: 20,
+    padding: 8,
+    paddingLeft: 14,
+    borderWidth: 1,
+    borderColor: '#ffffffc4',
+    boxShadow: '0px 8px 20px #0a141040',
+  },
+  quickAddInput: { flex: 1, color: '#2b221a', fontFamily: fonts.regular, fontSize: 15, paddingVertical: 6 },
+  quickAddBtn: { backgroundColor: '#ebc278', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14 },
+  quickAddBtnDisabled: { opacity: 0.45 },
+  quickAddBtnText: { color: '#3b2610', fontFamily: fonts.semibold, fontSize: 13.5 },
+  deleteX: { color: '#9c7844', fontFamily: fonts.semibold, fontSize: 13 },
   savedList: { width: '100%', gap: 12 },
   savedCard: {
     width: '100%',

@@ -12,7 +12,7 @@ import { Baloo2_500Medium } from '@expo-google-fonts/baloo-2/500Medium';
 import { Baloo2_600SemiBold } from '@expo-google-fonts/baloo-2/600SemiBold';
 import { fonts, PlushButton } from './Plush';
 import { getCurrentPeriod, getDailyDevotional, getDateKey, type DailyLog, type MomentKind } from './daily';
-import { DailyMomentFlow, MomentTabs, SavedVersesView, WeekLights } from './DailyMoment';
+import { DailyMomentFlow, MomentTabs, SavedVersesView, WeekLights, type GoodThingEntry } from './DailyMoment';
 import { detectDeviceLang, strings, type Lang } from './i18n';
 import { defaultSettings, syncReminders, type ReminderSettings } from './notifications';
 import { SettingsView } from './SettingsView';
@@ -22,6 +22,7 @@ import { getChapters, storyOrder, type Chapter, type Step, type StoryStep } from
 const onboardingKey = 'un-ragaz.opening-complete.v1';
 const dailyLogKey = 'tova.daily-log.v1';
 const savedVersesKey = 'tova.saved-verses.v1';
+const goodThingsKey = 'tova.good-things.v1';
 const settingsKey = 'tova.settings.v1';
 const langKey = 'tova.lang.v1';
 const useNativeDriver = Platform.OS !== 'web';
@@ -34,6 +35,7 @@ function Opening() {
   const [lang, setLang] = useState<Lang>(detectDeviceLang);
   const [dailyLog, setDailyLog] = useState<DailyLog>({});
   const [savedVerses, setSavedVerses] = useState<string[]>([]);
+  const [goodThings, setGoodThings] = useState<GoodThingEntry[]>([]);
   const [settings, setSettings] = useState<ReminderSettings>(defaultSettings);
   const [reminderStatus, setReminderStatus] = useState<string | null>(null);
   const [momentStage, setMomentStage] = useState<0 | 1 | 2>(0);
@@ -77,7 +79,8 @@ function Opening() {
       AsyncStorage.getItem(savedVersesKey),
       AsyncStorage.getItem(settingsKey),
       AsyncStorage.getItem(langKey),
-    ]).then(([onboarded, rawLog, rawSaved, rawSettings, rawLang]) => {
+      AsyncStorage.getItem(goodThingsKey),
+    ]).then(([onboarded, rawLog, rawSaved, rawSettings, rawLang, rawGood]) => {
       if (!active) return;
       if (onboarded === 'yes') setStep('home');
       if (rawLang === 'ro' || rawLang === 'en') setLang(rawLang);
@@ -101,6 +104,14 @@ function Opening() {
           setSettings({ ...defaultSettings, ...(JSON.parse(rawSettings) as Partial<ReminderSettings>) });
         } catch {
           // ignore malformed settings
+        }
+      }
+      if (rawGood) {
+        try {
+          const parsed = JSON.parse(rawGood);
+          if (Array.isArray(parsed)) setGoodThings(parsed as GoodThingEntry[]);
+        } catch {
+          // ignore malformed good things list
         }
       }
     }).catch(() => undefined).finally(() => {
@@ -185,7 +196,27 @@ function Opening() {
     });
   }
 
-  function completeMoment(kind: MomentKind) {
+  function addGoodThing(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const today = getDateKey();
+    setGoodThings((prev) => {
+      const entry: GoodThingEntry = { id: `${today}-${Date.now()}`, dateKey: today, text: trimmed };
+      const next = [entry, ...prev];
+      AsyncStorage.setItem(goodThingsKey, JSON.stringify(next)).catch(() => undefined);
+      return next;
+    });
+  }
+
+  function deleteGoodThing(id: string) {
+    setGoodThings((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      AsyncStorage.setItem(goodThingsKey, JSON.stringify(next)).catch(() => undefined);
+      return next;
+    });
+  }
+
+  function completeMoment(kind: MomentKind, goodThing?: string) {
     const today = getDateKey();
     const updated: DailyLog = {
       ...dailyLog,
@@ -193,6 +224,9 @@ function Opening() {
     };
     setDailyLog(updated);
     AsyncStorage.setItem(dailyLogKey, JSON.stringify(updated)).catch(() => undefined);
+    if (goodThing) {
+      addGoodThing(goodThing);
+    }
     goTo('home');
   }
 
@@ -412,15 +446,18 @@ function Opening() {
                   saved={savedVerses.includes(activeDevotional.id)}
                   onToggleSave={() => toggleSavedVerse(activeDevotional.id)}
                   onStageChange={setMomentStage}
-                  onComplete={() => completeMoment(momentKind)}
+                  onComplete={(goodThing) => completeMoment(momentKind, goodThing)}
                 />
               )}
 
               {step === 'saved' && (
                 <SavedVersesView
                   savedIds={savedVerses}
+                  goodThings={goodThings}
                   lang={lang}
                   onToggleSave={toggleSavedVerse}
+                  onAddGoodThing={addGoodThing}
+                  onDeleteGoodThing={deleteGoodThing}
                   onBack={() => goTo('home')}
                 />
               )}
