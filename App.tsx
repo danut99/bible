@@ -1,38 +1,108 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Defs, LinearGradient as SvgGradient, Stop, Path, Ellipse } from 'react-native-svg';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Svg, { Circle, Defs, Line, LinearGradient as SvgGradient, RadialGradient, Rect, Stop, Path } from 'react-native-svg';
+import { useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getShepherdSize, ShepherdScene, sceneInk, type Scene } from './ShepherdScene';
-import { choices, getPassage, type Step, type Theme } from './story';
+import { getShepherdSize, getStoryFigureSize, preloadSources, ShepherdScene, sceneInk, storyFigureLeft, type Scene } from './ShepherdScene';
+import { useFonts } from 'expo-font';
+import { Baloo2_400Regular } from '@expo-google-fonts/baloo-2/400Regular';
+import { Baloo2_500Medium } from '@expo-google-fonts/baloo-2/500Medium';
+import { Baloo2_600SemiBold } from '@expo-google-fonts/baloo-2/600SemiBold';
+import { fonts, PlushButton } from './Plush';
+import { getCurrentPeriod, getDailyDevotional, getDateKey, type DailyLog, type MomentKind } from './daily';
+import { DailyMomentFlow, MomentTabs, SavedVersesView, WeekLights } from './DailyMoment';
+import { detectDeviceLang, strings, type Lang } from './i18n';
+import { defaultSettings, syncReminders, type ReminderSettings } from './notifications';
+import { SettingsView } from './SettingsView';
+import { VerseScroll } from './VerseScroll';
+import { getChapters, storyOrder, type Chapter, type Step, type StoryStep } from './story';
 
-const storageKey = 'un-ragaz.first-verse.v1';
 const onboardingKey = 'un-ragaz.opening-complete.v1';
+const dailyLogKey = 'tova.daily-log.v1';
+const savedVersesKey = 'tova.saved-verses.v1';
+const settingsKey = 'tova.settings.v1';
+const langKey = 'tova.lang.v1';
+const useNativeDriver = Platform.OS !== 'web';
+const chapterPadding = 25;
 const cream = '#fcf2d9';
 const gold = '#e8c994';
-const serif = Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, serif' });
-const rounded = Platform.select({ ios: 'Avenir Next', android: 'sans-serif-rounded', default: 'Arial, sans-serif' });
 
 function Opening() {
   const [step, setStep] = useState<Step>('meeting');
-  const [theme, setTheme] = useState<Theme | null>(null);
+  const [lang, setLang] = useState<Lang>(detectDeviceLang);
+  const [dailyLog, setDailyLog] = useState<DailyLog>({});
+  const [savedVerses, setSavedVerses] = useState<string[]>([]);
+  const [settings, setSettings] = useState<ReminderSettings>(defaultSettings);
+  const [reminderStatus, setReminderStatus] = useState<string | null>(null);
+  const [momentStage, setMomentStage] = useState<0 | 1 | 2>(0);
+  const [periodOverride, setPeriodOverride] = useState<MomentKind | null>(null);
   const [ready, setReady] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [dockHeight, setDockHeight] = useState(0);
   const opacity = useRef(new Animated.Value(1)).current;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const transitioning = useRef(false);
   const { height, width } = useWindowDimensions();
   const { top, bottom } = useSafeAreaInsets();
-  const artworkHeight = Math.max(height, step === 'home' ? 640 : step === 'checkIn' ? 800 : step === 'verse' || step === 'morning' || step === 'evening' ? 840 : 600);
-  const figureBottom = step === 'home' ? 183 + bottom : step === 'checkIn' ? 290 + bottom : step === 'verse' || step === 'morning' || step === 'evening' ? 370 + bottom : 110 + bottom;
-  const dialogueTop = Math.max(top + 63, artworkHeight - figureBottom - getShepherdSize(width, artworkHeight) - 65);
+  const compactWidth = width < 360;
+  const compactHeight = height < 700;
+  const compact = compactWidth || compactHeight;
+  const artworkHeight = Math.max(height, step === 'home' ? 600 : step === 'morning' || step === 'midday' || step === 'evening' ? 620 : 580);
+  const figureBottom = step === 'home' ? (compactHeight ? 186 : 192) + bottom : step === 'morning' || step === 'midday' || step === 'evening' ? 370 + bottom : 104 + bottom;
+  const dialogueTop = Math.max(top + 58, artworkHeight - figureBottom - getShepherdSize(width, artworkHeight) - 60);
+
+  // Preload scene and character artwork in the background so transitions feel instant on mobile.
+  useEffect(() => {
+    preloadSources.forEach((src) => {
+      const uri = typeof Image.resolveAssetSource === 'function'
+        ? Image.resolveAssetSource(src)?.uri
+        : typeof src === 'string'
+          ? src
+          : typeof src === 'object' && src !== null && 'uri' in src && typeof src.uri === 'string'
+            ? src.uri
+            : undefined;
+      if (uri && typeof Image.prefetch === 'function') {
+        Image.prefetch(uri).catch(() => undefined);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     let active = true;
-    AsyncStorage.getItem(onboardingKey).then((value) => {
-      if (active && value === 'yes') setStep('home');
+    Promise.all([
+      AsyncStorage.getItem(onboardingKey),
+      AsyncStorage.getItem(dailyLogKey),
+      AsyncStorage.getItem(savedVersesKey),
+      AsyncStorage.getItem(settingsKey),
+      AsyncStorage.getItem(langKey),
+    ]).then(([onboarded, rawLog, rawSaved, rawSettings, rawLang]) => {
+      if (!active) return;
+      if (onboarded === 'yes') setStep('home');
+      if (rawLang === 'ro' || rawLang === 'en') setLang(rawLang);
+      if (rawLog) {
+        try {
+          setDailyLog(JSON.parse(rawLog) as DailyLog);
+        } catch {
+          // ignore malformed local log
+        }
+      }
+      if (rawSaved) {
+        try {
+          const parsed = JSON.parse(rawSaved);
+          if (Array.isArray(parsed)) setSavedVerses(parsed as string[]);
+        } catch {
+          // ignore malformed saved list
+        }
+      }
+      if (rawSettings) {
+        try {
+          setSettings({ ...defaultSettings, ...(JSON.parse(rawSettings) as Partial<ReminderSettings>) });
+        } catch {
+          // ignore malformed settings
+        }
+      }
     }).catch(() => undefined).finally(() => {
       if (active) setReady(true);
     });
@@ -48,18 +118,22 @@ function Opening() {
 
   function goTo(next: Step) {
     if (transitioning.current) return;
-    if (reduceMotion) {
+    // Within the story the scenes crossfade on their own, so the screen does not need to dip to black.
+    if (reduceMotion || (isStoryFlow(step) && isStoryFlow(next))) {
       scroll.current?.scrollTo({ y: 0, animated: false });
       setStep(next);
+      // A short lock keeps a quick double tap from skipping a scene.
+      transitioning.current = true;
+      setTimeout(() => { transitioning.current = false; }, reduceMotion ? 150 : 600);
       return;
     }
     transitioning.current = true;
-    Animated.timing(opacity, { toValue: 0, duration: 250, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(({ finished }) => {
+    Animated.timing(opacity, { toValue: 0, duration: 250, easing: Easing.in(Easing.quad), useNativeDriver }).start(({ finished }) => {
       if (!finished) { transitioning.current = false; return; }
       scroll.current?.scrollTo({ y: 0, animated: false });
       setStep(next);
       requestAnimationFrame(() => {
-        Animated.timing(opacity, { toValue: 1, duration: 550, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(() => {
+        Animated.timing(opacity, { toValue: 1, duration: 550, easing: Easing.out(Easing.cubic), useNativeDriver }).start(() => {
           transitioning.current = false;
         });
       });
@@ -71,128 +145,298 @@ function Opening() {
     goTo('home');
   }
 
-  function selectTheme(next: Theme) {
-    setTheme(next);
-    AsyncStorage.setItem(storageKey, next).catch(() => undefined);
-    goTo('verse');
+  const t = strings[lang];
+
+  function changeLang(next: Lang) {
+    setLang(next);
+    AsyncStorage.setItem(langKey, next).catch(() => undefined);
+    syncReminders(settings, next).catch(() => undefined);
   }
 
-  function startAgain() {
-    setTheme(null);
-    AsyncStorage.removeItem(storageKey).catch(() => undefined);
-    goTo('meeting');
+  function updateSettings(next: ReminderSettings) {
+    setSettings(next);
+    AsyncStorage.setItem(settingsKey, JSON.stringify(next)).catch(() => undefined);
+    syncReminders(next, lang).then((result) => {
+      if (result === 'denied') {
+        setReminderStatus(t.settingsDeniedNote);
+      } else if (result === 'ok') {
+        setReminderStatus(next.morningEnabled || next.middayEnabled || next.eveningEnabled ? t.settingsScheduledNote : t.settingsStoppedNote);
+      } else {
+        setReminderStatus(null);
+      }
+    }).catch(() => undefined);
   }
 
-  const passage = getPassage(theme);
-  const story: Partial<Record<Step, { scene: Scene; text: string; reference: string; thought?: string; next?: Step; action: string }>> = {
-    creation: { scene: 'firstLight', text: 'La început, apele erau acoperite de întuneric. Apoi Dumnezeu a spus:', reference: 'Geneza 1:2–3', next: 'land', action: 'Și apoi?' },
-    land: { scene: 'shore', text: 'În ziua a treia, apele s-au adunat și s-a arătat uscatul.', reference: 'Geneza 1:9–10', next: 'plants', action: 'Mergem mai departe' },
-    plants: { scene: 'plants', text: 'Apoi Dumnezeu a făcut să crească iarbă, plante și pomi roditori.', reference: 'Geneza 1:11–13', next: 'sun', action: 'Și apoi?' },
-    sun: { scene: 'sun', text: 'În ziua a patra, Dumnezeu a așezat luminători pe cer.', reference: 'Geneza 1:14–19', next: 'night', action: 'Privește cerul' },
-    night: { scene: 'night', text: 'Soarele luminează ziua, iar luna și stelele luminează noaptea.', reference: 'Geneza 1:14–19', next: 'creatures', action: 'Și apoi?' },
-    creatures: { scene: 'creatures', text: 'În ziua a cincea, Dumnezeu a făcut viețuitoarele apelor și păsările cerului.', reference: 'Geneza 1:20–23', next: 'people', action: 'Mergem mai departe' },
-    people: { scene: 'people', text: 'În ziua a șasea, Dumnezeu a făcut animalele de pe pământ și oamenii.', reference: 'Geneza 1:24–27', thought: 'Și în lumea aceasta minunată e loc și pentru tine. Ce bine că ești aici!', action: 'Începe călătoria' },
-  };
-  const chapter = story[step];
-  const scene: Scene = chapter?.scene ?? (step === 'meeting' ? 'greet' : step === 'home' ? 'home' : step === 'morning' || step === 'evening' ? 'moment' : 'listen');
-  const spoken = step === 'meeting' ? 'Bună! Vrei să-ți spun cum a început lumea?' : step === 'checkIn' ? 'Iar azi e un nou început. Cu ce gând vii?' : null;
+  function resetProgress() {
+    setDailyLog({});
+    AsyncStorage.removeItem(dailyLogKey).catch(() => undefined);
+  }
+
+  function openMoment(kind: MomentKind) {
+    setMomentStage(0);
+    goTo(kind);
+  }
+
+  function toggleSavedVerse(id: string) {
+    setSavedVerses((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      AsyncStorage.setItem(savedVersesKey, JSON.stringify(next)).catch(() => undefined);
+      return next;
+    });
+  }
+
+  function completeMoment(kind: MomentKind) {
+    const today = getDateKey();
+    const updated: DailyLog = {
+      ...dailyLog,
+      [today]: { ...dailyLog[today], [kind]: true },
+    };
+    setDailyLog(updated);
+    AsyncStorage.setItem(dailyLogKey, JSON.stringify(updated)).catch(() => undefined);
+    goTo('home');
+  }
+
+  const todayKey = getDateKey();
+  const todayEntry = dailyLog[todayKey];
+  const currentPeriod = periodOverride ?? getCurrentPeriod();
+  const greetingText = currentPeriod === 'morning' ? t.goodMorning : currentPeriod === 'midday' ? t.goodAfternoon : t.goodEvening;
+  const periodShortLabel = t.periodShort[currentPeriod];
+  function cyclePeriod() {
+    const order: MomentKind[] = ['morning', 'midday', 'evening'];
+    const next = order[(order.indexOf(currentPeriod) + 1) % order.length];
+    setPeriodOverride(next);
+  }
+  const momentKind: MomentKind | null = step === 'morning' || step === 'midday' || step === 'evening' ? step : null;
+  const activeDevotional = momentKind ? getDailyDevotional(momentKind, lang) : null;
+  const storyIndex = storyOrder.indexOf(step as StoryStep);
+  const activeChapters = getChapters(lang);
+  const chapter = storyIndex >= 0 ? activeChapters[step as StoryStep] : null;
+  const previousStep: Step = storyIndex > 0 ? storyOrder[storyIndex - 1] : 'meeting';
+  const nextStep: Step | undefined = storyOrder[storyIndex + 1];
+  const frameWidth = Math.min(width, 512);
+  const storySize = getStoryFigureSize(frameWidth, artworkHeight, step === 'rest' || Boolean(momentKind));
+  // During the Genesis story, keep the shepherd anchored on the sandbank right above the bottom button
+  // while the story card floats cleanly in the open upper sky so they never overlap on any screen size.
+  const groundedStoryBottom = chapter
+    ? (step === 'rest' ? 86 + bottom : 80 + bottom)
+    : Math.max(0, dockHeight - 10 - storySize * 0.06);
+  const storyTailLeft = step === 'rest'
+    ? (frameWidth - chapterPadding * 2) / 2
+    : Math.max(28, storyFigureLeft + storySize * 0.84 - chapterPadding);
+  const scene: Scene = chapter?.scene ?? (
+    step === 'meeting' ? 'greet'
+      : step === 'home' ? (currentPeriod === 'evening' ? 'homeEvening' : currentPeriod === 'midday' ? 'homeMidday' : 'home')
+      : step === 'saved' || step === 'settings' ? 'saved'
+      : step === 'morning' ? 'moment'
+      : step === 'midday' ? 'middayMoment'
+      : step === 'evening' ? 'eveningMoment'
+      : 'listen'
+  );
+  const periodButtonLabel = currentPeriod === 'morning'
+    ? t.morningBtn
+    : currentPeriod === 'midday'
+      ? t.middayBtn
+      : t.eveningBtn;
+  const spoken = step === 'meeting' ? t.greetingSpoken : null;
 
   return (
     <SafeAreaView style={styles.safe} edges={['left', 'right']}>
       <StatusBar style="light" />
-      {ready && (
+      {ready && step === 'scroll' && (
+        <Animated.View style={[styles.scrollWrap, { opacity }]}>
+          <VerseScroll
+            savedIds={savedVerses}
+            lang={lang}
+            onToggleSave={toggleSavedVerse}
+            onClose={() => goTo('home')}
+          />
+        </Animated.View>
+      )}
+      {ready && step !== 'scroll' && (
         <ScrollView ref={scroll} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <Animated.View style={[styles.frame, { minHeight: artworkHeight, opacity }]}>
+          <Animated.View style={[styles.frame, (step === 'settings' || step === 'saved') && styles.frameTop, { minHeight: artworkHeight, opacity }]}>
             <View style={styles.sceneBackground}>
-              <ShepherdScene scene={scene} height={artworkHeight} figureBottom={figureBottom} reduceMotion={reduceMotion} />
+              <ShepherdScene scene={scene} height={artworkHeight} figureBottom={figureBottom} storyFigureBottom={groundedStoryBottom} reduceMotion={reduceMotion} />
             </View>
-            <View style={[styles.header, { top: Math.max(16, top + 8) }]} pointerEvents="box-none">
-              <Text style={styles.brand}>Un răgaz</Text>
+            <View style={[styles.header, compactWidth && styles.headerCompact, { top: Math.max(12, top + 6) }]} pointerEvents="box-none">
+              <View style={styles.headerRow} pointerEvents="box-none">
+                <TovaBrand compact={compactWidth} />
+                {step === 'meeting' && (
+                  <LangSwitcher lang={lang} onChange={changeLang} both />
+                )}
+                {step === 'home' && (
+                  <View style={[styles.headerActions, compactWidth && styles.headerActionsCompact]}>
+                    {__DEV__ && (
+                      <Pressable onPress={cyclePeriod} accessibilityRole="button" accessibilityLabel={t.changePeriodA11y} hitSlop={8} style={({ pressed }) => [styles.headerBack, pressed && styles.pressed]}>
+                        <Text style={styles.headerBackText}>{compactWidth ? periodShortLabel : `Test: ${periodShortLabel}`}</Text>
+                      </Pressable>
+                    )}
+                    <LangSwitcher lang={lang} onChange={changeLang} />
+                    <Pressable onPress={() => goTo('saved')} accessibilityRole="button" accessibilityLabel={t.savedLabel} hitSlop={8} style={({ pressed }) => [styles.headerHeart, pressed && styles.pressed]}>
+                      <Svg width={15} height={15} viewBox="0 0 24 24">
+                        <Path
+                          d="M 12 20.4 C 12 20.4 4 14.9 4 9.2 C 4 6.4 6.2 4.3 8.8 4.3 C 10.4 4.3 11.4 5.1 12 6.2 C 12.6 5.1 13.6 4.3 15.2 4.3 C 17.8 4.3 20 6.4 20 9.2 C 20 14.9 12 20.4 12 20.4 Z"
+                          fill={savedVerses.length > 0 ? '#ebc278' : 'none'}
+                          stroke="#f3e5c5"
+                          strokeWidth="2"
+                          strokeLinejoin="round"
+                        />
+                      </Svg>
+                      {savedVerses.length > 0 && <Text style={styles.headerBackText}>{savedVerses.length}</Text>}
+                    </Pressable>
+                    <Pressable onPress={() => goTo('settings')} accessibilityRole="button" accessibilityLabel={t.settingsLabel} hitSlop={8} style={({ pressed }) => [styles.headerIconBtn, pressed && styles.pressed]}>
+                      <Svg width={16} height={16} viewBox="0 0 24 24">
+                        <Circle cx="12" cy="12" r="3.2" fill="none" stroke="#f3e5c5" strokeWidth="2" />
+                        <Path
+                          d="M 19.4 15 A 1.65 1.65 0 0 0 19.7 16.8 L 19.8 16.9 A 2 2 0 1 1 17 19.7 L 16.9 19.6 A 1.65 1.65 0 0 0 15.1 19.3 A 1.65 1.65 0 0 0 14.1 20.8 V 21 A 2 2 0 1 1 10.1 21 V 20.9 A 1.65 1.65 0 0 0 9 19.4 A 1.65 1.65 0 0 0 7.2 19.7 L 7.1 19.8 A 2 2 0 1 1 4.3 17 L 4.4 16.9 A 1.65 1.65 0 0 0 4.7 15.1 A 1.65 1.65 0 0 0 3.2 14.1 H 3 A 2 2 0 1 1 3 10.1 H 3.1 A 1.65 1.65 0 0 0 4.6 9 A 1.65 1.65 0 0 0 4.3 7.2 L 4.2 7.1 A 2 2 0 1 1 7 4.3 L 7.1 4.4 A 1.65 1.65 0 0 0 8.9 4.7 H 9 A 1.65 1.65 0 0 0 10 3.2 V 3 A 2 2 0 1 1 14 3 V 3.1 A 1.65 1.65 0 0 0 15 4.6 A 1.65 1.65 0 0 0 16.8 4.3 L 16.9 4.2 A 2 2 0 1 1 19.7 7 L 19.6 7.1 A 1.65 1.65 0 0 0 19.3 8.9 V 9 A 1.65 1.65 0 0 0 20.8 10 H 21 A 2 2 0 1 1 21 14 H 20.9 A 1.65 1.65 0 0 0 19.4 15 Z"
+                          fill="none"
+                          stroke="#f3e5c5"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </Svg>
+                    </Pressable>
+                  </View>
+                )}
+                {chapter && (
+                  <View style={styles.headerActions}>
+                    <LangSwitcher lang={lang} onChange={changeLang} both />
+                    <Pressable onPress={() => goTo(previousStep)} accessibilityRole="button" accessibilityLabel={t.previousStep} hitSlop={10} style={({ pressed }) => [styles.headerBack, pressed && styles.pressed]}>
+                      <Text style={styles.headerBackText}>{t.back}</Text>
+                    </Pressable>
+                  </View>
+                )}
+                {(momentKind || step === 'saved' || step === 'settings') && (
+                  <Pressable onPress={() => goTo('home')} accessibilityRole="button" accessibilityLabel={t.backHome} hitSlop={10} style={({ pressed }) => [styles.headerBack, pressed && styles.pressed]}>
+                    <Text style={styles.headerBackText}>{t.close}</Text>
+                  </Pressable>
+                )}
+              </View>
+              {storyIndex >= 0 && (
+                <View style={styles.storyDots} pointerEvents="none">
+                  {storyOrder.map((id, idx) => (
+                    <View key={id} style={[styles.storyDot, idx === storyIndex && styles.storyDotActive, idx < storyIndex && styles.storyDotDone]} />
+                  ))}
+                </View>
+              )}
+              {momentKind && (
+                <MomentTabs stage={momentStage} lang={lang} onStageChange={setMomentStage} />
+              )}
             </View>
 
             {step === 'home' && (
-              <View style={[styles.homeIntro, { top: Math.max(top + 72, 82) }]}>
-                <Text accessibilityRole="header" style={styles.homeTitle}>Bine ai venit!</Text>
-                <Text style={styles.homeDescription}>Dimineața și seara, hai să ne oprim câteva clipe alături de Dumnezeu.</Text>
+              <View style={[styles.homeIntro, compact && styles.homeIntroCompact, { top: Math.max(top + (compactHeight ? 54 : 68), compactHeight ? 56 : 76) }]}>
+                <Text accessibilityRole="header" style={[styles.homeTitle, compact && styles.homeTitleCompact]}>{greetingText}</Text>
+                <Text style={[styles.homeDescription, compact && styles.homeDescriptionCompact]}>
+                  {todayEntry?.[currentPeriod] ? t.homeDoneSub : t.homeIdleSub}
+                </Text>
+                <WeekLights log={dailyLog} lang={lang} />
               </View>
             )}
 
-            {chapter && (
-              <View style={[styles.creationSpeech, { bottom: artworkHeight * (step === 'creatures' ? 0.22 : step === 'people' ? 0.18 : 0.40) }, (step === 'creatures' || step === 'people') && styles.creaturesSpeech]}>
-                <View style={styles.creationTail} />
-                <LinearGradient pointerEvents="none" colors={['#fff8e9', '#ecddbc']} style={styles.creationSurface} />
-                <Text accessibilityRole="header" style={styles.creationLead}>{chapter.text}</Text>
-                {step === 'creation' && <Text style={styles.creationWords}>„Să fie lumină!”</Text>}
-                <Text style={styles.creationReference}>{chapter.reference}</Text>
-                {chapter.thought && <Text style={styles.creationThought}>{chapter.thought}</Text>}
+            {chapter && step === 'rest' && (
+              <View style={[styles.storyCardTop, compactWidth && styles.storyCardTopCompact, { top: Math.max(top + 68, 72) }]}>
+                <StoryPanel chapter={chapter} step={step} compact={compact} reduceMotion={reduceMotion} />
+              </View>
+            )}
+
+            {chapter && step !== 'rest' && (
+              <View style={[styles.storyCardSide, { left: Math.round(storySize - 6), right: compactWidth ? 12 : 16, bottom: 86 + bottom }]}>
+                <StoryPanel chapter={chapter} step={step} compact side reduceMotion={reduceMotion} />
               </View>
             )}
 
             {spoken && (
-              <Animated.View pointerEvents="none" style={[styles.dialogue, { top: dialogueTop }]}>
-                <View style={styles.dialogueTail} />
-                <Text accessibilityRole="header" style={styles.dialogueText}>{spoken}</Text>
-              </Animated.View>
+              <View pointerEvents="none" style={[styles.dialogue, { top: dialogueTop }]}>
+                <Reveal key={step} reduceMotion={reduceMotion} delay={350}>
+                  <FeltCard tail="bottom" tailX={10000} compact>
+                    <Text accessibilityRole="header" style={styles.dialogueText}>{spoken}</Text>
+                  </FeltCard>
+                </Reveal>
+              </View>
             )}
 
-            <Animated.View style={[styles.chapter, { paddingBottom: Math.max(20, bottom + 12) }]}>
+            <View style={[styles.chapter, compactWidth && styles.chapterCompact, { paddingBottom: Math.max(16, bottom + 10) }]} onLayout={(event) => setDockHeight(event.nativeEvent.layout.height)}>
               {chapter && (
-                <View style={styles.content}>
-                  <Action label={chapter.action} onPress={() => chapter.next ? goTo(chapter.next) : finishStory()} />
-                </View>
+                <Reveal key="story" reduceMotion={reduceMotion} style={styles.content}>
+                  <Action label={chapter.action} onPress={() => nextStep ? goTo(nextStep) : finishStory()} />
+                </Reveal>
               )}
 
               {step === 'meeting' && (
-                <View style={styles.content}>
-                  <Action label="Spune-mi" onPress={() => goTo('creation')} />
-                </View>
+                <Reveal key="meeting" reduceMotion={reduceMotion} style={styles.content}>
+                  <Action label={t.tellMe} onPress={() => goTo('creation')} />
+                </Reveal>
               )}
 
               {step === 'home' && (
                 <View style={styles.homeActions}>
-                  <HomeAction label="Momentul de dimineață" onPress={() => goTo('morning')} />
-                  <HomeAction label="Momentul de seară" onPress={() => goTo('evening')} evening />
+                  <HomeAction
+                    label={periodButtonLabel}
+                    onPress={() => openMoment(currentPeriod)}
+                    evening={currentPeriod === 'evening'}
+                    done={Boolean(todayEntry?.[currentPeriod])}
+                    compact={compact}
+                  />
+                  <Pressable
+                    onPress={() => goTo('scroll')}
+                    accessibilityRole="button"
+                    accessibilityLabel={t.discoverA11y}
+                    style={({ pressed }) => [styles.discoverButton, compact && styles.discoverButtonCompact, pressed && styles.pressed]}
+                  >
+                    <View style={styles.discoverLeft}>
+                      <Svg width={18} height={18} viewBox="0 0 24 24">
+                        <Circle cx="12" cy="12" r="9" fill="none" stroke="#ebc278" strokeWidth="1.9" />
+                        <Path d="M 15.6 8.4 L 13.4 13.4 L 8.4 15.6 L 10.6 10.6 Z" fill="#ebc278" />
+                      </Svg>
+                      <View>
+                        <Text style={styles.discoverTitle}>{t.discoverTitle}</Text>
+                        <Text style={styles.discoverSub}>{t.discoverSub}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.discoverArrow}>›</Text>
+                  </Pressable>
                   <Pressable onPress={() => goTo('meeting')} accessibilityRole="button" hitSlop={8}>
-                    <Text style={styles.homeLink}>Revezi povestea</Text>
+                    <Text style={styles.homeLink}>{t.replayStory}</Text>
                   </Pressable>
                 </View>
               )}
 
-              {(step === 'morning' || step === 'evening') && (
-                <View style={styles.content}>
-                  <Text style={styles.eyebrow}>{step === 'morning' ? 'DIMINEAȚA' : 'SEARA'}</Text>
-                  <Text accessibilityRole="header" style={styles.verseTitle}>{step === 'morning' ? 'Un nou început' : 'Un moment de liniște'}</Text>
-                  <Text style={styles.quote}>{step === 'morning' ? 'Astăzi putem primi ziua cu bucurie și recunoștință.' : 'La sfârșitul zilei, putem căuta odihnă și pace în Dumnezeu.'}</Text>
-                  <Text style={styles.eyebrow}>{step === 'morning' ? 'Inspirat din Psalmul 118:24' : 'Inspirat din Psalmul 4:8'}</Text>
-                  <Text style={styles.description}>{step === 'morning' ? 'Doamne, îți mulțumesc pentru această zi. Călăuzește-mi pașii și ajută-mă să aduc bine în jurul meu. Amin.' : 'Doamne, îți mulțumesc pentru ziua care a trecut. Dă-mi liniște și odihnă în această noapte. Amin.'}</Text>
-                  <Action label="Înapoi" onPress={() => goTo('home')} secondary />
-                </View>
+              {momentKind && activeDevotional && (
+                <DailyMomentFlow
+                  kind={momentKind}
+                  lang={lang}
+                  devotional={activeDevotional}
+                  stage={momentStage}
+                  saved={savedVerses.includes(activeDevotional.id)}
+                  onToggleSave={() => toggleSavedVerse(activeDevotional.id)}
+                  onStageChange={setMomentStage}
+                  onComplete={() => completeMoment(momentKind)}
+                />
               )}
 
-              {step === 'checkIn' && (
-                <View style={styles.content}>
-                  {choices.map(({ id, label }) => (
-                    <Action key={id} label={label} onPress={() => selectTheme(id)} secondary />
-                  ))}
-                  <Pressable onPress={() => goTo('verse')} accessibilityRole="button" hitSlop={8}>
-                    <Text style={styles.link}>Arată-mi un verset</Text>
-                  </Pressable>
-                </View>
+              {step === 'saved' && (
+                <SavedVersesView
+                  savedIds={savedVerses}
+                  lang={lang}
+                  onToggleSave={toggleSavedVerse}
+                  onBack={() => goTo('home')}
+                />
               )}
 
-              {step === 'verse' && (
-                <View style={styles.content}>
-                  <Text style={styles.eyebrow}>{passage.reference} · Biblia Liberă</Text>
-                  <Text accessibilityRole="header" style={styles.verseTitle}>{passage.title}</Text>
-                  <Text style={styles.quote}>„{passage.quote}”</Text>
-                  <Text style={styles.description}>{passage.thought}</Text>
-                  <Action label="Alege altă stare" onPress={() => goTo('checkIn')} secondary />
-                  <Pressable onPress={startAgain} accessibilityRole="button" hitSlop={8}>
-                    <Text style={styles.link}>Revezi începutul</Text>
-                  </Pressable>
-                </View>
+              {step === 'settings' && (
+                <SettingsView
+                  lang={lang}
+                  settings={settings}
+                  statusNote={reminderStatus}
+                  onChange={updateSettings}
+                  onReplayStory={() => goTo('meeting')}
+                  onResetProgress={resetProgress}
+                  onBack={() => goTo('home')}
+                />
               )}
-            </Animated.View>
+            </View>
           </Animated.View>
         </ScrollView>
       )}
@@ -200,95 +444,371 @@ function Opening() {
   );
 }
 
-const cushionShape = 'M 28 8 C 17 4 7 10 7 20 C 1 25 2 38 8 44 C 8 55 18 61 30 58 C 48 63 65 58 84 60 C 103 63 122 59 140 60 C 161 63 179 59 199 60 C 220 63 240 59 258 60 C 277 62 293 58 309 60 C 322 63 333 56 333 46 C 339 39 339 25 332 19 C 332 10 322 5 311 9 C 292 5 276 10 258 8 C 238 5 222 10 202 8 C 181 6 162 10 141 8 C 122 6 105 10 85 8 C 66 5 47 10 28 8 Z';
+function isStoryFlow(step: Step) {
+  return step === 'meeting' || (storyOrder as readonly Step[]).includes(step);
+}
 
-function HomeAction({ label, onPress, evening = false }: { label: string; onPress: () => void; evening?: boolean }) {
-  const gradientId = evening ? 'eveningCushion' : 'morningCushion';
+function Reveal({ children, reduceMotion, delay = 0, style }: { children: ReactNode; reduceMotion: boolean; delay?: number; style?: StyleProp<ViewStyle> }) {
+  const shown = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduceMotion) { shown.setValue(1); return; }
+    const entrance = Animated.timing(shown, { toValue: 1, duration: 520, delay, easing: Easing.out(Easing.cubic), useNativeDriver });
+    entrance.start();
+    return () => entrance.stop();
+  }, [delay, reduceMotion, shown]);
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.homeButton, pressed && styles.pressed]}>
-      <Svg pointerEvents="none" width="100%" height="100%" viewBox="0 0 340 70" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
+    <Animated.View style={[style, { opacity: shown, transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+// Clean, warm ivory mobile card with optional pointer tail.
+function FeltCard({ children, tail, tailX = 10000, compact = false }: { children: ReactNode; tail?: 'top' | 'bottom' | 'left'; tailX?: number; compact?: boolean }) {
+  return (
+    <View style={[styles.felt, compact && styles.feltCompact]}>
+      {tail && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.cardTail,
+            tail === 'top'
+              ? [styles.cardTailTop, { left: Math.min(Math.max(tailX - 7, 28), 260) }]
+              : tail === 'left'
+                ? styles.cardTailLeft
+                : styles.cardTailBottom,
+          ]}
+        />
+      )}
+      {children}
+    </View>
+  );
+}
+
+function StoryPanel({ chapter, step, compact = false, side = false, reduceMotion }: { chapter: Chapter; step: Step; compact?: boolean; side?: boolean; reduceMotion: boolean }) {
+  return (
+    <View style={styles.panel}>
+      <FeltCard tail={side ? 'left' : undefined} compact={compact}>
+        <Reveal key={step} reduceMotion={reduceMotion} delay={140} style={[styles.panelBody, side && styles.panelBodySide]}>
+          <Text style={[styles.panelReference, side && styles.panelSideAlign]}>{chapter.reference}</Text>
+          <Text accessibilityRole="header" style={[styles.panelText, compact && styles.panelTextCompact, side && styles.panelTextSide]}>{chapter.text}</Text>
+          {chapter.quote && <Text style={[styles.panelQuote, compact && styles.panelQuoteCompact, side && styles.panelSideAlign]}>{chapter.quote}</Text>}
+          {chapter.note && <Text style={[styles.panelNote, compact && styles.panelNoteCompact, side && styles.panelSideAlign]}>{chapter.note}</Text>}
+        </Reveal>
+      </FeltCard>
+    </View>
+  );
+}
+
+function FlagIcon({ lang }: { lang: Lang }) {
+  if (lang === 'ro') {
+    return (
+      <Svg width={18} height={13} viewBox="0 0 18 13">
+        <Rect x="0" y="0" width="6" height="13" rx="1.5" fill="#1d4d9f" />
+        <Rect x="5.5" y="0" width="7" height="13" fill="#f3c63b" />
+        <Rect x="12" y="0" width="6" height="13" rx="1.5" fill="#c93636" />
+      </Svg>
+    );
+  }
+  return (
+    <Svg width={18} height={13} viewBox="0 0 18 13">
+      <Rect x="0" y="0" width="18" height="13" rx="2" fill="#1e3c7a" />
+      <Path d="M 0 0 L 18 13 M 18 0 L 0 13" stroke="#ffffff" strokeWidth="2.4" />
+      <Path d="M 0 0 L 18 13 M 18 0 L 0 13" stroke="#cf2e39" strokeWidth="1.1" />
+      <Path d="M 9 0 V 13 M 0 6.5 H 18" stroke="#ffffff" strokeWidth="3.6" />
+      <Path d="M 9 0 V 13 M 0 6.5 H 18" stroke="#cf2e39" strokeWidth="2" />
+    </Svg>
+  );
+}
+
+function LangSwitcher({ lang, onChange, both = false }: { lang: Lang; onChange: (next: Lang) => void; both?: boolean }) {
+  if (!both) {
+    return (
+      <Pressable
+        onPress={() => onChange(lang === 'en' ? 'ro' : 'en')}
+        accessibilityRole="button"
+        accessibilityLabel="Switch language"
+        hitSlop={8}
+        style={({ pressed }) => [styles.langSingle, pressed && styles.pressed]}
+      >
+        <FlagIcon lang={lang} />
+        <Text style={styles.headerBackText}>{lang.toUpperCase()}</Text>
+      </Pressable>
+    );
+  }
+  return (
+    <View style={styles.langDual}>
+      {(['en', 'ro'] as const).map((code) => {
+        const active = lang === code;
+        return (
+          <Pressable
+            key={code}
+            onPress={() => onChange(code)}
+            accessibilityRole="button"
+            accessibilityLabel={code === 'en' ? 'English' : 'Română'}
+            style={[styles.langDualItem, active && styles.langDualItemActive]}
+          >
+            <FlagIcon lang={code} />
+            <Text style={[styles.langDualText, active && styles.langDualTextActive]}>{code.toUpperCase()}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function TovaBrand({ compact = false }: { compact?: boolean }) {
+  return (
+    <View style={styles.brandRow}>
+      <LanternMark size={compact ? 24 : 28} />
+      <Text style={[styles.brand, compact && styles.brandCompact]}>Tova</Text>
+    </View>
+  );
+}
+
+function LanternMark({ size }: { size: number }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  return (
+      <Svg width={size} height={size} viewBox="0 0 32 32">
         <Defs>
-          <SvgGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={evening ? '#a7b493' : '#fff0d0'} />
-            <Stop offset="0.55" stopColor={evening ? '#748464' : '#ead1a2'} />
-            <Stop offset="1" stopColor={evening ? '#647457' : '#d7b986'} />
+          <RadialGradient id={`${id}glow`} cx="50%" cy="56%" r="48%">
+            <Stop offset="0" stopColor="#ffe7a3" stopOpacity="0.85" />
+            <Stop offset="0.55" stopColor="#f0ad4e" stopOpacity="0.28" />
+            <Stop offset="1" stopColor="#f0ad4e" stopOpacity="0" />
+          </RadialGradient>
+          <SvgGradient id={`${id}glass`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#fff4cf" />
+            <Stop offset="0.55" stopColor="#f5c062" />
+            <Stop offset="1" stopColor="#d98b34" />
           </SvgGradient>
         </Defs>
-        <Path d={cushionShape} fill={evening ? '#3d4d36' : '#a7895e'} transform="translate(0 5)" />
-        <Path d={cushionShape} fill={`url(#${gradientId})`} stroke={evening ? '#adbda1' : '#faeccf'} strokeWidth="1.5" />
-        <Path d="M 34 14 C 90 9 137 15 184 12 C 229 9 274 14 306 13" fill="none" stroke={evening ? '#e5eedc' : '#fff8e9'} strokeOpacity="0.28" strokeWidth="3" strokeLinecap="round" />
-        <Ellipse cx="38" cy="34" rx="19" ry="19" fill={evening ? '#526548' : '#cf9c5e'} />
-        <Ellipse cx="38" cy="32" rx="16" ry="16" fill={evening ? '#809271' : '#ebc38a'} />
+        <Circle cx="16" cy="17.5" r="14" fill={`url(#${id}glow)`} />
+        <Path d="M 13.5 7.5 A 2.5 2.5 0 0 1 18.5 7.5" fill="none" stroke="#d8b680" strokeWidth="1.7" strokeLinecap="round" />
+        <Path d="M 10.2 10.6 C 11.4 8.6 20.6 8.6 21.8 10.6 Z" fill="#8b6239" stroke="#d8b680" strokeWidth="0.9" />
+        <Rect x="11" y="10.8" width="10" height="12.4" rx="3.4" fill={`url(#${id}glass)`} stroke="#a3723d" strokeWidth="1.2" />
+        <Path d="M 16 13.2 C 17.6 15.2 18.1 16.9 18.1 18.1 A 2.1 2.1 0 1 1 13.9 18.1 C 13.9 16.9 14.4 15.2 16 13.2 Z" fill="#fffbe8" />
+        <Rect x="9.6" y="22.8" width="12.8" height="2.7" rx="1.35" fill="#8b6239" stroke="#d8b680" strokeWidth="0.8" />
       </Svg>
-      <Text pointerEvents="none" style={[styles.homeBadgeSymbol, evening && styles.homeBadgeSymbolEvening]}>{evening ? '\u263e' : '\u2600'}</Text>
-      <Text style={[styles.homeButtonText, evening && styles.homeButtonTextEvening]}>{label}</Text>
+  );
+}
+
+function HomeAction({ label, onPress, evening = false, done = false, compact = false }: { label: string; onPress: () => void; evening?: boolean; done?: boolean; compact?: boolean }) {
+  const sunRays = [0, 45, 90, 135, 180, 225, 270, 315];
+  const badgeSize = compact ? 30 : 36;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.homeButton, compact && styles.homeButtonCompact]}>
+      {({ pressed }) => (
+        <View style={[
+          styles.homeButtonBody,
+          compact && styles.homeButtonBodyCompact,
+          evening ? styles.homeButtonEvening : styles.homeButtonMorning,
+          pressed && styles.homeButtonPressed,
+        ]}>
+          <View pointerEvents="none" style={styles.homeBadge}>
+            <Svg width={badgeSize} height={badgeSize} viewBox="0 0 40 40">
+              <Circle cx="20" cy="20" r="17" fill={evening ? '#425640' : '#d6a45c'} />
+              {evening ? (
+                <Path
+                  d="M 22.8 11.8 A 7.6 7.6 0 1 0 26.8 25.1 A 6.2 6.2 0 1 1 22.8 11.8 Z"
+                  fill="#fff5dc"
+                />
+              ) : (
+                <>
+                  <Circle cx="20" cy="20" r="4.6" fill="#fff8e3" />
+                  {sunRays.map((deg) => {
+                    const rad = (deg * Math.PI) / 180;
+                    return (
+                      <Line
+                        key={deg}
+                        x1={20 + Math.cos(rad) * 6.8}
+                        y1={20 + Math.sin(rad) * 6.8}
+                        x2={20 + Math.cos(rad) * 9.3}
+                        y2={20 + Math.sin(rad) * 9.3}
+                        stroke="#fff8e3"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      />
+                    );
+                  })}
+                </>
+              )}
+            </Svg>
+          </View>
+          <Text style={[styles.homeButtonText, compact && styles.homeButtonTextCompact, evening && styles.homeButtonTextEvening]}>{label}</Text>
+          {done && (
+            <View pointerEvents="none" style={[styles.doneBadge, evening && styles.doneBadgeEvening]}>
+              <Svg width={14} height={14} viewBox="0 0 16 16">
+                <Path d="M 3.2 8.4 L 6.5 11.6 L 13 4.8" fill="none" stroke={evening ? '#fff8e7' : '#3b2610'} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
+            </View>
+          )}
+        </View>
+      )}
     </Pressable>
   );
 }
 
 function Action({ label, onPress, secondary = false }: { label: string; onPress: () => void; secondary?: boolean }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [
-      styles.action, secondary && styles.secondary, pressed && styles.pressed,
-    ]}>
-      <Text style={[styles.actionText, secondary && styles.secondaryText]}>{label}</Text>
-    </Pressable>
-  );
+  return <PlushButton label={label} onPress={onPress} tone={secondary ? 'moss' : 'honey'} />;
 }
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts({ Baloo2_400Regular, Baloo2_500Medium, Baloo2_600SemiBold });
+  if (!fontsLoaded && !fontError) return <View style={styles.safe} />;
   return <SafeAreaProvider><Opening /></SafeAreaProvider>;
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: sceneInk },
+  scrollWrap: { flex: 1 },
   scroll: { flexGrow: 1 },
-  frame: { width: '100%', maxWidth: 512, alignSelf: 'center', justifyContent: 'flex-end' },
+  frame: { flex: 1, width: '100%', maxWidth: 512, alignSelf: 'center', justifyContent: 'flex-end' },
+  frameTop: { justifyContent: 'flex-start' },
   sceneBackground: { ...StyleSheet.absoluteFill },
-  header: { position: 'absolute', left: 23, right: 23, zIndex: 2, gap: 7 },
-  brand: { color: cream, fontFamily: serif, fontSize: 23 },
-  link: { color: gold, fontSize: 15, paddingVertical: 8, textAlign: 'center' },
-  dialogue: { position: 'absolute', left: 24, minWidth: 130, maxWidth: '76%', zIndex: 1,
-    backgroundColor: '#fcf2d9', borderRadius: 19, paddingHorizontal: 17, paddingVertical: 11,
-    boxShadow: '0px 4px 14px #201a1b29' },
-  dialogueTail: { position: 'absolute', right: 23, bottom: -5, width: 14, height: 14,
-    borderRadius: 3, backgroundColor: '#fcf2d9', transform: [{ rotate: '45deg' }] },
-  dialogueText: { color: '#25382e', fontFamily: serif, fontSize: 20, lineHeight: 26 },
-  creationSpeech: { position: 'absolute', right: 18, width: '59%', zIndex: 2, paddingHorizontal: 17, paddingVertical: 17,
-    borderRadius: 20, borderBottomLeftRadius: 8, backgroundColor: '#f1e4c9', borderWidth: 1, borderColor: '#d3b88a',
-    boxShadow: '0px 5px 0px #806c4955, 0px 10px 24px #07120e66' },
-  creaturesSpeech: { width: '51%', right: 12 },
-  creationSurface: { ...StyleSheet.absoluteFill, borderRadius: 19, borderBottomLeftRadius: 7 },
-  creationTail: { position: 'absolute', left: -6, bottom: 24, width: 14, height: 14, backgroundColor: '#f0e2c6', transform: [{ rotate: '45deg' }] },
-  creationLead: { color: '#47544a', fontSize: 14, lineHeight: 20 },
-  creationWords: { color: '#78572e', fontFamily: serif, fontSize: 23, lineHeight: 29, marginTop: 10 },
-  creationReference: { color: '#8a7047', fontSize: 11, fontWeight: '700', marginTop: 11 },
-  creationThought: { color: '#655b49', fontSize: 13, lineHeight: 19, marginTop: 10 },
+  header: { position: 'absolute', left: 23, right: 23, zIndex: 2, gap: 9 },
+  headerCompact: { left: 14, right: 14 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  brand: { color: cream, fontFamily: fonts.semibold, fontSize: 25, letterSpacing: 0.3,
+    textShadowColor: '#0e1713b8', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 5 },
+  brandCompact: { fontSize: 21 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  headerActionsCompact: { gap: 5 },
+  langSingle: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 14, backgroundColor: '#10191466' },
+  langDual: { flexDirection: 'row', alignItems: 'center', gap: 2, padding: 3, borderRadius: 16, backgroundColor: '#10191478' },
+  langDualItem: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 13 },
+  langDualItemActive: { backgroundColor: '#fcf6ea' },
+  langDualText: { color: '#f3e5c5cc', fontFamily: fonts.medium, fontSize: 12 },
+  langDualTextActive: { color: '#2b221a', fontFamily: fonts.semibold },
+  headerHeart: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, backgroundColor: '#10191466' },
+  headerIconBtn: { paddingHorizontal: 9, paddingVertical: 6, borderRadius: 14, backgroundColor: '#10191466', justifyContent: 'center', alignItems: 'center' },
+  headerBack: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, backgroundColor: '#10191466' },
+  headerBackText: { color: '#f3e5c5', fontFamily: fonts.medium, fontSize: 14 },
+  storyDots: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 4 },
+  storyDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#fcf2d945' },
+  storyDotDone: { backgroundColor: '#e8c994a6' },
+  storyDotActive: { width: 16, backgroundColor: '#fcf2d9' },
+  link: { color: gold, fontFamily: fonts.medium, fontSize: 15, paddingVertical: 8, textAlign: 'center' },
+  dialogue: { position: 'absolute', left: 24, maxWidth: '78%', zIndex: 1 },
+  dialogueText: { color: '#2b221a', fontFamily: fonts.medium, fontSize: 18, lineHeight: 24 },
+  felt: {
+    backgroundColor: '#fcf6ea',
+    borderRadius: 24,
+    paddingTop: 18,
+    paddingBottom: 20,
+    paddingHorizontal: 22,
+    borderWidth: 1,
+    borderColor: '#ffffffc4',
+    boxShadow: '0px 12px 28px #0a141052',
+  },
+  feltCompact: {
+    borderRadius: 20,
+    paddingTop: 13,
+    paddingBottom: 14,
+    paddingHorizontal: 18,
+  },
+  cardTail: {
+    position: 'absolute',
+    width: 14,
+    height: 14,
+    borderRadius: 3,
+    backgroundColor: '#fcf6ea',
+    transform: [{ rotate: '45deg' }],
+  },
+  cardTailTop: { top: -6 },
+  cardTailLeft: { left: -6, bottom: 26 },
+  cardTailBottom: { bottom: -6, right: 26 },
+  storyCardTop: { position: 'absolute', left: 22, right: 22, zIndex: 2 },
+  storyCardTopCompact: { left: 16, right: 16 },
+  storyCardSide: { position: 'absolute', zIndex: 2 },
+  panel: { width: '100%' },
+  homeButton: { width: '100%', marginBottom: 8 },
+  homeButtonCompact: { marginBottom: 6 },
+  homeButtonBody: {
+    minHeight: 58,
+    borderRadius: 29,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderBottomWidth: 4,
+    boxShadow: '0px 8px 20px #0a120e45',
+  },
+  homeButtonBodyCompact: { minHeight: 48, borderRadius: 24, borderBottomWidth: 3 },
+  homeButtonMorning: { backgroundColor: '#ebc278', borderBottomColor: '#be8e47' },
+  homeButtonEvening: { backgroundColor: '#566b51', borderBottomColor: '#364633' },
+  homeButtonPressed: { transform: [{ translateY: 2 }], borderBottomWidth: 2 },
+  homeBadge: { position: 'absolute', left: 12, top: 0, bottom: 0, justifyContent: 'center', alignItems: 'center' },
+  doneBadge: {
+    position: 'absolute',
+    right: 14,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#d6a45c66',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  doneBadgeEvening: { backgroundColor: '#ffffff24' },
+  panelBody: { alignItems: 'center', gap: 6 },
+  panelBodySide: { alignItems: 'flex-start', gap: 4 },
+  panelSideAlign: { textAlign: 'left' },
+  panelReference: {
+    color: '#9c7844',
+    fontFamily: fonts.semibold,
+    fontSize: 11.5,
+    letterSpacing: 1.3,
+    textTransform: 'uppercase',
+  },
+  panelText: { color: '#2b221a', fontFamily: fonts.medium, fontSize: 18, lineHeight: 24, textAlign: 'center' },
+  panelTextCompact: { fontSize: 16, lineHeight: 22 },
+  panelTextSide: { fontSize: 14.5, lineHeight: 20, textAlign: 'left' },
+  panelQuote: { color: '#a8621c', fontFamily: fonts.semibold, fontSize: 22, lineHeight: 28, textAlign: 'center' },
+  panelQuoteCompact: { fontSize: 19, lineHeight: 25 },
+  panelNote: { color: '#6b5e50', fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, textAlign: 'center', marginTop: 2 },
+  panelNoteCompact: { fontSize: 13.5, lineHeight: 19 },
   homeIntro: { position: 'absolute', top: 82, left: 28, right: 28, alignItems: 'center', gap: 12, zIndex: 2 },
-  homeTitle: { color: '#fff8e6', fontFamily: serif, fontWeight: '700', fontSize: 36, lineHeight: 44, textAlign: 'center',
+  homeIntroCompact: { left: 18, right: 18, gap: 6 },
+  homeTitle: { color: '#fff8e6', fontFamily: fonts.semibold, fontSize: 38, lineHeight: 44, textAlign: 'center',
     textShadowColor: '#18231fb0', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 8 },
-  homeDescription: { color: '#fff9e9', fontFamily: rounded, fontSize: 16, lineHeight: 24, textAlign: 'center', maxWidth: 330,
+  homeTitleCompact: { fontSize: 28, lineHeight: 33 },
+  homeDescription: { color: '#fff9e9', fontFamily: fonts.regular, fontSize: 17, lineHeight: 24, textAlign: 'center', maxWidth: 330,
     textShadowColor: '#1b2926ed', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 7 },
+  homeDescriptionCompact: { fontSize: 14.5, lineHeight: 20 },
   homeActions: { alignItems: 'center', gap: 3, paddingVertical: 5 },
-  homeButton: { width: '100%', minHeight: 65, justifyContent: 'center', alignItems: 'center' },
-  homeBadgeSymbol: { position: 'absolute', left: '7%', color: '#fff8e3', fontSize: 22, lineHeight: 28, textAlign: 'center', width: '8.5%' },
-  homeBadgeSymbolEvening: { color: '#fff2d6', fontSize: 25 },
-  homeButtonText: { color: '#493b28', fontFamily: rounded, fontSize: 16, fontWeight: '700', textAlign: 'center',
-    paddingLeft: 52, paddingRight: 20, paddingVertical: 17 },
+  homeButtonText: { color: '#4b3215', fontFamily: fonts.semibold, fontSize: 17, textAlign: 'center',
+    paddingLeft: 56, paddingRight: 20, paddingVertical: 17 },
+  homeButtonTextCompact: { fontSize: 15.5, paddingLeft: 46, paddingRight: 16, paddingVertical: 12 },
   homeButtonTextEvening: { color: '#fff8e7' },
-  homeLink: { color: '#fff0d2', fontFamily: rounded, fontSize: 14, fontWeight: '600', paddingVertical: 7, textAlign: 'center',
+  discoverButton: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: 22,
+    backgroundColor: '#101914a6',
+    borderWidth: 1,
+    borderColor: '#fcf2d930',
+    marginBottom: 4,
+  },
+  discoverButtonCompact: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 19, marginBottom: 2 },
+  discoverLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  discoverTitle: { color: '#fff8e7', fontFamily: fonts.semibold, fontSize: 15.5, lineHeight: 20 },
+  discoverSub: { color: '#e8d7b7c8', fontFamily: fonts.regular, fontSize: 12, lineHeight: 16 },
+  discoverArrow: { color: '#ebc278', fontFamily: fonts.semibold, fontSize: 22, lineHeight: 24 },
+  homeLink: { color: '#fff0d2', fontFamily: fonts.medium, fontSize: 14.5, paddingVertical: 6, textAlign: 'center',
     textShadowColor: '#17221dd9', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 5 },
   chapter: { paddingHorizontal: 25 },
+  chapterCompact: { paddingHorizontal: 16 },
   content: { alignItems: 'center', gap: 12, paddingVertical: 10 },
-  eyebrow: { color: gold, fontSize: 12, fontWeight: '600', letterSpacing: 1.6, textTransform: 'uppercase', textAlign: 'center' },
-  verseTitle: { color: cream, fontFamily: serif, fontSize: 31, lineHeight: 38, textAlign: 'center' },
-  quote: { color: cream, fontFamily: serif, fontSize: 21, lineHeight: 30, textAlign: 'center' },
-  description: { color: '#d3d5c6', fontSize: 16, lineHeight: 24, textAlign: 'center', maxWidth: 345 },
-  action: { width: '100%', minHeight: 52, borderRadius: 26, paddingVertical: 13, paddingHorizontal: 18,
-    justifyContent: 'center', alignItems: 'center', backgroundColor: gold, marginTop: 2 },
-  actionText: { color: sceneInk, fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  secondary: { backgroundColor: '#26332a', borderColor: '#566150', borderWidth: 1 },
-  secondaryText: { color: cream },
+  eyebrow: { color: gold, fontFamily: fonts.medium, fontSize: 12.5, letterSpacing: 1.6, textTransform: 'uppercase', textAlign: 'center',
+    textShadowColor: '#0c1410d9', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
+  verseTitle: { color: cream, fontFamily: fonts.semibold, fontSize: 31, lineHeight: 38, textAlign: 'center',
+    textShadowColor: '#0c1410c8', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 6 },
+  quote: { color: cream, fontFamily: fonts.medium, fontSize: 21, lineHeight: 30, textAlign: 'center',
+    textShadowColor: '#0c1410c8', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 5 },
+  description: { color: '#e3e4d8', fontFamily: fonts.regular, fontSize: 16.5, lineHeight: 24, textAlign: 'center', maxWidth: 345,
+    textShadowColor: '#0c1410bf', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   pressed: { opacity: 0.76 },
 });
 

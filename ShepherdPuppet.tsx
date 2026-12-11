@@ -1,7 +1,8 @@
-import { Animated, Image, StyleSheet, View, type ImageSourcePropType } from 'react-native';
+import { Animated, Image, Platform, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 import Svg, { ClipPath, Defs, Ellipse, G, Image as SvgImage, Path, RadialGradient, Stop } from 'react-native-svg';
 
 const spriteSize = 1254;
+const decorativeSvgProps = Platform.OS === 'web' ? {} : { accessible: false as const };
 
 export type Pose = 'greeting' | 'listening';
 type Slice = { left: number; top: number; width: number; height: number };
@@ -88,7 +89,7 @@ export function ShepherdShadow({ pose, size }: { pose: Pose; size: number }) {
   const soft = `${pose}-soft-shadow`;
   const contact = `${pose}-contact-shadow`;
   return (
-    <Svg width={size} height={size} viewBox="0 0 1254 1254" accessible={false}>
+    <Svg width={size} height={size} viewBox="0 0 1254 1254" {...decorativeSvgProps}>
       <Defs>
         <RadialGradient id={soft}>
           <Stop offset="0" stopColor="#302217" stopOpacity="0.36" />
@@ -161,7 +162,7 @@ export function ShepherdPuppet({ pose, size, blink, ears, flame, wave, reduceMot
             transformOrigin: [370 * scale, 620 * scale, 0],
             transform: [{ rotate: wave.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '24deg'] }) }],
           }]}>
-            <Svg width={size} height={size} viewBox="0 0 1254 1254" accessible={false}>
+            <Svg width={size} height={size} viewBox="0 0 1254 1254" {...decorativeSvgProps}>
               <Defs><ClipPath id="greeting-paw"><Path d={handOutline} /></ClipPath></Defs>
               <G clipPath="url(#greeting-paw)">
                 <SvgImage href={spec.open} width={spriteSize} height={spriteSize} />

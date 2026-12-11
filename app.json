@@ -1,10 +1,34 @@
 {
   "expo": {
-    "name": "Un răgaz",
-    "slug": "un-ragaz",
+    "name": "Tova",
+    "slug": "tova",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#101D19"
+    "backgroundColor": "#101D19",
+    "icon": "./assets/onboarding/shepherd-home-v1.png",
+    "splash": {
+      "image": "./assets/onboarding/shepherd-home-v1.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#101D19"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.tova.mobile"
+    },
+    "android": {
+      "package": "app.tova.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/onboarding/shepherd-home-v1.png",
+        "backgroundColor": "#101D19"
+      }
+    },
+    "web": {
+      "favicon": "./assets/onboarding/shepherd-home-v1.png"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-notifications"
+    ]
   }
 }

@@ -1,4 +1,4 @@
-# Un răgaz · Direcție vizuală
+# Tova · Direcție vizuală
 
 Lumea păstorului este o dioramă 3D de poveste. Formele rotunjite, lumina blândă și suprafețele mate fac personajul și decorul să pară construite din aceleași materiale. Mantia verde-oliv, lâna crem și felinarul ambrat dau paleta întregii lumi.
 
@@ -32,7 +32,7 @@ camera angle, with a quiet lower edge for text added in the app.
 Înlocuiește câmpurile dintre paranteze și atașează o imagine a păstorului din proiect ca referință. Pentru o scenă care continuă una existentă, atașează și decorul anterior ca referință de compoziție.
 
 ```text
-Create a polished stylized 3D storybook scene for Un răgaz, a quiet mobile devotional app.
+Create a polished stylized 3D storybook scene for Tova, a quiet mobile devotional app.
 
 Scene and action: [describe one place and one small thing happening].
 Time of day and lighting: [first light, soft morning, late afternoon, or blue hour with warm lantern light].

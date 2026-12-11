@@ -1,37 +1,51 @@
-export const openingSteps = ['meeting', 'creation', 'land', 'plants', 'sun', 'night', 'creatures', 'people', 'home', 'morning', 'evening', 'checkIn', 'verse'] as const;
+import type { Lang } from './i18n';
+import type { Scene } from './ShepherdScene';
+
+export const openingSteps = ['meeting', 'creation', 'land', 'plants', 'sun', 'night', 'creatures', 'people', 'rest', 'home', 'morning', 'midday', 'evening', 'saved', 'scroll', 'settings'] as const;
 export type Step = (typeof openingSteps)[number];
 
-const passages = {
-  peace: {
-    label: 'Am nevoie de liniște',
-    title: 'Un moment de liniște',
-    quote: 'Iar pacea lui Dumnezeu, care întrece orice pricepere, vă va păzi inimile și gândurile în Hristos Isus.',
-    reference: 'Filipeni 4:7',
-    thought: 'Poți începe cu o rugăciune scurtă și sinceră. Spune-I lui Dumnezeu ce te apasă acum.',
+export const storyOrder = ['creation', 'land', 'plants', 'sun', 'night', 'creatures', 'people', 'rest'] as const;
+export type StoryStep = (typeof storyOrder)[number];
+
+export type Chapter = { scene: Scene; text: string; quote?: string; note?: string; reference: string; action: string };
+
+const chaptersByLang: Record<Lang, Record<StoryStep, Chapter>> = {
+  ro: {
+    creation: { scene: 'firstLight', text: 'La început, întunericul acoperea apele. Atunci Dumnezeu a zis:', quote: '„Să fie lumină!”', reference: 'Geneza 1:2–3', action: 'Și apoi?' },
+    land: { scene: 'shore', text: 'Apele s-au adunat la un loc și s-a arătat uscatul.', reference: 'Geneza 1:9–10', action: 'Mergem mai departe' },
+    plants: { scene: 'plants', text: 'Pământul a dat verdeață: iarbă, plante și pomi cu rod.', reference: 'Geneza 1:11–12', action: 'Și apoi?' },
+    sun: { scene: 'sun', text: 'Dumnezeu a pus luminători pe cer, ca să despartă ziua de noapte.', reference: 'Geneza 1:14–16', action: 'Privește cerul' },
+    night: { scene: 'night', text: 'Luminătorul cel mare pentru zi, cel mic și stelele pentru noapte.', reference: 'Geneza 1:16–18', action: 'Și apoi?' },
+    creatures: { scene: 'creatures', text: 'Apele s-au umplut de viețuitoare, iar păsările au zburat pe cer.', reference: 'Geneza 1:20–22', action: 'Mergem mai departe' },
+    people: { scene: 'people', text: 'Apoi l-a făcut pe om după chipul Său. Și tot ce făcuse era foarte bun.', reference: 'Geneza 1:27, 31', action: 'Și apoi?' },
+    rest: {
+      scene: 'rest',
+      text: 'În ziua a șaptea, Dumnezeu S-a odihnit.',
+      quote: 'Totul era „tov”, adică bun.',
+      note: 'Așa începe Tova: câteva clipe de liniște, dimineața și seara, aproape de Dumnezeu.',
+      reference: 'Geneza 1:31 · 2:2',
+      action: 'Intră în Tova',
+    },
   },
-  wisdom: {
-    label: 'Am o decizie de luat',
-    title: 'Un pas cu înțelepciune',
-    quote: 'Dacă vreunuia dintre voi îi lipsește înțelepciunea, s-o ceară de la Dumnezeu, care dă tuturor cu mână largă și fără mustrare, și i se va da.',
-    reference: 'Iacov 1:5',
-    thought: 'Ia-ți un moment și cere-I lui Dumnezeu înțelepciune pentru decizia din fața ta.',
-  },
-  gratitude: {
-    label: 'Sunt recunoscător',
-    title: 'Un gând de mulțumire',
-    quote: 'Orice dar bun și orice dar desăvârșit este de sus, coborând de la Tatăl luminilor, în care nu este schimbare, nici umbră de mutare.',
-    reference: 'Iacov 1:17',
-    thought: 'Adu-ți aminte de un lucru bun din viața ta și mulțumește-I lui Dumnezeu pentru el.',
+  en: {
+    creation: { scene: 'firstLight', text: 'In the beginning, darkness covered the deep. Then God said:', quote: '“Let there be light!”', reference: 'Genesis 1:2–3', action: 'And then?' },
+    land: { scene: 'shore', text: 'The waters gathered in one place, and dry land appeared.', reference: 'Genesis 1:9–10', action: 'Keep going' },
+    plants: { scene: 'plants', text: 'The earth brought forth green grass, plants, and trees bearing fruit.', reference: 'Genesis 1:11–12', action: 'And then?' },
+    sun: { scene: 'sun', text: 'God set lights in the sky to separate the day from the night.', reference: 'Genesis 1:14–16', action: 'Look at the sky' },
+    night: { scene: 'night', text: 'The greater light to rule the day, and the moon and stars for the night.', reference: 'Genesis 1:16–18', action: 'And then?' },
+    creatures: { scene: 'creatures', text: 'The waters teemed with living creatures, and birds flew across the sky.', reference: 'Genesis 1:20–22', action: 'Keep going' },
+    people: { scene: 'people', text: 'Then God created humanity in His own image. And everything He had made was very good.', reference: 'Genesis 1:27, 31', action: 'And then?' },
+    rest: {
+      scene: 'rest',
+      text: 'On the seventh day, God rested.',
+      quote: 'Everything was “tov”, meaning good.',
+      note: 'That is how Tova begins: a few quiet moments, morning and evening, close to God.',
+      reference: 'Genesis 1:31 · 2:2',
+      action: 'Enter Tova',
+    },
   },
 };
 
-export type Theme = keyof typeof passages;
-export const choices = Object.entries(passages).map(([id, passage]) => ({
-  id: id as Theme,
-  label: passage.label,
-}));
-
-export function getPassage(theme: string | null) {
-  const choice = choices.find(({ id }) => id === theme);
-  return passages[choice?.id ?? 'peace'];
+export function getChapters(lang: Lang): Record<StoryStep, Chapter> {
+  return chaptersByLang[lang];
 }
