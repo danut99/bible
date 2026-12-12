@@ -4,6 +4,7 @@ import { strings, type Lang } from './i18n';
 import { formatHour, type ReminderSettings } from './notifications';
 import { fonts, PlushButton } from './Plush';
 import { detailStyles } from './detailStyles';
+import { QuietShieldSettings } from './QuietShieldSettings';
 
 function adjustTime(hour: number, minute: number, deltaMinutes: number, minHour: number, maxHour: number) {
   const total = hour * 60 + minute + deltaMinutes;
@@ -15,6 +16,7 @@ export function SettingsView({
   lang,
   settings,
   statusNote,
+  completedToday,
   onChange,
   onReplayStory,
   onResetProgress,
@@ -23,6 +25,7 @@ export function SettingsView({
   lang: Lang;
   settings: ReminderSettings;
   statusNote: string | null;
+  completedToday: boolean;
   onChange: (next: ReminderSettings) => void;
   onReplayStory: () => void;
   onResetProgress: () => void;
@@ -138,6 +141,8 @@ export function SettingsView({
           </Text>
         )}
       </View>
+
+      <QuietShieldSettings lang={lang} completedToday={completedToday} />
 
       <View style={styles.card}>
         <Text style={styles.eyebrow}>{t.settingsAppEyebrow}</Text>

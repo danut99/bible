@@ -8,10 +8,15 @@ export const fonts = {
 
 export type PlushTone = 'honey' | 'moss';
 
-export function PlushButton({ label, onPress, tone = 'honey' }: { label: string; onPress: () => void; tone?: PlushTone }) {
+export function PlushButton({ label, onPress, tone = 'honey', disabled = false }: {
+  label: string;
+  onPress: () => void;
+  tone?: PlushTone;
+  disabled?: boolean;
+}) {
   const moss = tone === 'moss';
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.button}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[styles.button, disabled && styles.disabled]}>
       {({ pressed }) => (
         <View style={[
           styles.buttonBody,
@@ -27,6 +32,7 @@ export function PlushButton({ label, onPress, tone = 'honey' }: { label: string;
 
 const styles = StyleSheet.create({
   button: { width: '100%' },
+  disabled: { opacity: 0.55 },
   buttonBody: {
     minHeight: 54,
     borderRadius: 27,

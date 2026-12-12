@@ -257,14 +257,23 @@ export function getGreeting(date = new Date()): string {
   return 'Bună seara';
 }
 
+const dailyRotationStart = Date.UTC(2025, 11, 31);
+
+export function getDailyVerseRotation(lang: Lang) {
+  const morning = lang === 'en' ? morningDevotionalsEn : morningDevotionals;
+  return {
+    start: dailyRotationStart,
+    verses: morning.map(({ verse, reference }) => ({ verse, reference })),
+  };
+}
+
 export function getDailyDevotional(kind: MomentKind, lang: Lang = 'ro', date = new Date()): DailyDevotional {
   const list = lang === 'en'
     ? (kind === 'morning' ? morningDevotionalsEn : kind === 'midday' ? middayDevotionalsEn : eveningDevotionalsEn)
     : (kind === 'morning' ? morningDevotionals : kind === 'midday' ? middayDevotionals : eveningDevotionals);
   // Use local calendar dates, measured in UTC, to avoid skipped days at DST and year boundaries.
   const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-  const anchor = Date.UTC(2025, 11, 31);
-  const index = Math.floor((day - anchor) / 86_400_000);
+  const index = Math.floor((day - dailyRotationStart) / 86_400_000);
   return list[((index % list.length) + list.length) % list.length];
 }
 

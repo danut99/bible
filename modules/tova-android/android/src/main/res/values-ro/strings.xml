@@ -1,0 +1,11 @@
+<resources>
+  <string name="tova_widget_title">Tova · Versetul zilei</string>
+  <string name="tova_widget_description">Un verset biblic zilnic de la Tova</string>
+  <string name="tova_widget_open">Deschide Tova pentru a vedea versetul zilei.</string>
+  <string name="tova_shield_title">Quiet Shield</string>
+  <string name="tova_shield_notification">Quiet Shield este activ pentru aplicațiile alese.</string>
+  <string name="tova_shield_heading">Ia un răgaz</string>
+  <string name="tova_shield_body">Încheie un moment în Tova ca să revii la această aplicație.</string>
+  <string name="tova_shield_open">Deschide Tova</string>
+  <string name="tova_shield_stop">Oprește Quiet Shield</string>
+</resources>

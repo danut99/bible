@@ -1,0 +1,11 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:description="@string/tova_widget_description"
+  android:initialLayout="@layout/tova_verse_widget"
+  android:minWidth="240dp"
+  android:minHeight="116dp"
+  android:previewLayout="@layout/tova_verse_widget"
+  android:resizeMode="horizontal|vertical"
+  android:targetCellWidth="4"
+  android:targetCellHeight="2"
+  android:updatePeriodMillis="1800000"
+  android:widgetCategory="home_screen|keyguard" />

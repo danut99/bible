@@ -11,7 +11,7 @@ import { Baloo2_400Regular } from '@expo-google-fonts/baloo-2/400Regular';
 import { Baloo2_500Medium } from '@expo-google-fonts/baloo-2/500Medium';
 import { Baloo2_600SemiBold } from '@expo-google-fonts/baloo-2/600SemiBold';
 import { fonts, PlushButton } from './Plush';
-import { getCurrentPeriod, getDailyDevotional, getDateKey, momentKinds, type DailyLog, type MomentKind } from './daily';
+import { getCurrentPeriod, getDailyDevotional, getDailyVerseRotation, getDateKey, momentKinds, type DailyLog, type MomentKind } from './daily';
 import { DailyMomentFlow, MomentTabs, SavedVersesView, WeekLights, type JournalEntry } from './DailyMoment';
 import { MoodEntry, MoodSupport } from './MoodSupport';
 import { detectDeviceLang, strings, type Lang } from './i18n';
@@ -20,6 +20,7 @@ import { emptyReadingProgress, readReadingProgress, type DiscoverPosition, type 
 import { SettingsView } from './SettingsView';
 import { VerseScroll } from './VerseScroll';
 import { getChapters, storyOrder, type Chapter, type Step, type StoryStep } from './story';
+import { listenToAndroidMoments, tovaAndroid, type MomentDestination } from './tovaAndroid';
 
 const onboardingKey = 'un-ragaz.opening-complete.v1';
 const dailyLogKey = 'tova.daily-log.v1';
@@ -47,7 +48,7 @@ function Opening() {
   const storedReadingProgress = useRef(emptyReadingProgress);
   const readingProgressWrite = useRef<Promise<void>>(Promise.resolve());
   const [momentDate, setMomentDate] = useState(() => new Date());
-  const [reminderMoment, setReminderMoment] = useState<MomentKind | null>(null);
+  const [requestedMoment, setRequestedMoment] = useState<MomentDestination | null>(null);
   const [periodOverride, setPeriodOverride] = useState<MomentKind | null>(null);
   const [clock, setClock] = useState(() => new Date());
   const [ready, setReady] = useState(false);
@@ -66,6 +67,9 @@ function Opening() {
   const artworkHeight = Math.max(height, step === 'home' || isDetailScreen ? 600 : step === 'morning' || step === 'midday' || step === 'evening' ? 620 : 580);
   const figureBottom = step === 'home' ? (compactHeight ? 186 : 192) + bottom : step === 'morning' || step === 'midday' || step === 'evening' ? 370 + bottom : 104 + bottom;
   const dialogueTop = Math.max(top + 58, artworkHeight - figureBottom - getShepherdSize(width, artworkHeight) - 60);
+  const todayKey = getDateKey(clock);
+  const todayEntry = dailyLog[todayKey];
+  const completedToday = momentKinds.some(kind => todayEntry?.[kind]);
 
   useEffect(() => {
     const refreshClock = () => setClock(new Date());
@@ -76,14 +80,28 @@ function Opening() {
     return () => { clearInterval(timer); subscription.remove(); };
   }, []);
 
-  useEffect(() => listenToMomentReminders(setReminderMoment), []);
+  useEffect(() => listenToMomentReminders(setRequestedMoment), []);
+  useEffect(() => listenToAndroidMoments(setRequestedMoment), []);
 
-  const openReminder = useEffectEvent((kind: MomentKind) => openMoment(kind, true));
+  const openRequestedMoment = useEffectEvent((kind: MomentDestination) => {
+    openMoment(kind === 'current' ? getCurrentPeriod() : kind, true);
+  });
   useEffect(() => {
-    if (!ready || !reminderMoment) return;
-    openReminder(reminderMoment);
-    setReminderMoment(null);
-  }, [ready, reminderMoment]);
+    if (!ready || !requestedMoment) return;
+    openRequestedMoment(requestedMoment);
+    setRequestedMoment(null);
+  }, [ready, requestedMoment]);
+
+  useEffect(() => {
+    if (!ready || !tovaAndroid) return;
+    const rotation = getDailyVerseRotation(lang);
+    tovaAndroid.syncWidget(rotation.start, JSON.stringify(rotation.verses), lang).catch(() => undefined);
+  }, [ready, lang]);
+
+  useEffect(() => {
+    if (!ready || !tovaAndroid) return;
+    tovaAndroid.setShieldCompletedDay(completedToday ? todayKey : '').catch(() => undefined);
+  }, [ready, todayKey, completedToday]);
 
   // Preload scene and character artwork in the background so transitions feel instant on mobile.
   useEffect(() => {
@@ -340,8 +358,6 @@ function Opening() {
     goTo('home');
   }
 
-  const todayKey = getDateKey(clock);
-  const todayEntry = dailyLog[todayKey];
   const currentPeriod = periodOverride ?? getCurrentPeriod(clock);
   const greetingText = currentPeriod === 'morning' ? t.goodMorning : currentPeriod === 'midday' ? t.goodAfternoon : t.goodEvening;
   const periodShortLabel = t.periodShort[currentPeriod];
@@ -604,6 +620,7 @@ function Opening() {
                   lang={lang}
                   settings={settings}
                   statusNote={reminderStatus}
+                  completedToday={completedToday}
                   onChange={updateSettings}
                   onReplayStory={() => goTo('meeting')}
                   onResetProgress={resetProgress}

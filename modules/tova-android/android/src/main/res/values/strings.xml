@@ -1,0 +1,11 @@
+<resources>
+  <string name="tova_widget_title">Tova · Verse of the day</string>
+  <string name="tova_widget_description">A daily Bible verse from Tova</string>
+  <string name="tova_widget_open">Open Tova to see today’s verse.</string>
+  <string name="tova_shield_title">Quiet Shield</string>
+  <string name="tova_shield_notification">Quiet Shield is on for your selected apps.</string>
+  <string name="tova_shield_heading">Take a quiet moment</string>
+  <string name="tova_shield_body">Finish a daily moment in Tova to return to this app.</string>
+  <string name="tova_shield_open">Open Tova</string>
+  <string name="tova_shield_stop">Turn off Quiet Shield</string>
+</resources>
