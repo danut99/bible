@@ -4,8 +4,8 @@
 - **Identitate vizuală & Brand:** Tova (din ebraicul *tov* = „bun”, Geneza 1:31) + logo cu felinar ambrat + păstor animat 2D.
 - **Povestea de început (Geneza 1–2):** 8 pași cu treceri line, balon de text lângă păstor, vizibil corect inclusiv pe `320×640`.
 - **Ecran principal dinamic:** adaptat automat după ora zilei (**Dimineață · Zi · Seară**), cu 3 ipostaze de păstor și bara cu luminițele săptămânii (`L–D` / `M–S`).
-- **Răgazul zilnic în 3 pași:** `Verset` · `Reflecție` (cu exemple biblice/reale + întrebare personală) · `Rugăciune & liniște` (cu cronometru 1/2/3 min care se pune pe pauză dacă părăsești aplicația). 21 de momente offline (7 dimineață + 7 zi + 7 seară).
-- **Descoperă:** carusel orizontal ilustrat cu 40 de carduri în 4 categorii (**10 Personaje** în ordine cronologică, **10 Minuni**, **10 Pilde**, **10 Versete**).
+- **Răgazul zilnic în 3 pași.** `Verset` · `Reflecție` (cu întrebare personală) · `Rugăciune & liniște` (cu cronometru de 1, 2 sau 3 minute care se pune pe pauză când părăsești aplicația). Rotația durează 30 de zile și cuprinde 90 de răgazuri offline în română și engleză, câte 30 pentru fiecare moment al zilei.
+- **Descoperă.** Carusel orizontal ilustrat cu 48 de carduri în română și engleză, câte 12 pentru Personaje, Minuni, Pilde și Versete.
 - **Versete salvate & Share:** favorite salvate local (`AsyncStorage`) + buton **Share / Trimite** (meniu nativ pe mobil, copiere pe web).
 - **Setări & Notificări locale:** 3 notificări blânde zilnice (**Dimineața · În timpul zilei · Seara**) via `expo-notifications`, complet **EN / RO** (default `EN`) cu steaguri vectoriale.
 
@@ -30,9 +30,6 @@
 - **De ce e unic:** utilizatorii pot închide ochii în timpul rugăciunii fără să verifice ecranul (funcție pentru care Hallow/Abide cer abonament mare).
 - **Cum funcționează:**
   - Adăugăm `expo-audio` + 1–2 fișiere audio foarte mici (`.mp3` / `.m4a` sub 100 KB): un clopoțel cald la `0:00` și opțional un toggle de sunet ambiental blând (valuri / liniște).
-
-### D. Conținut extins la 30 de zile
-- Extindem [daily.ts](./daily.ts) și [daily.en.ts](./daily.en.ts) de la 7 zile la **30 de zile** (90 de momente: 30 dimineață + 30 zi + 30 seară), ca aplicația să nu se repete timp de o lună întreagă.
 
 ---
 

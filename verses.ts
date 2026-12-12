@@ -27,7 +27,7 @@ export const categoryFilters: { id: FeedCategory; label: string }[] = [
 ];
 
 export const feedItems: FeedItem[] = [
-  // Personaje (10 figuri esențiale, în ordine cronologică)
+  // Personaje
   {
     id: 'c1',
     category: 'character',
@@ -79,6 +79,16 @@ export const feedItems: FeedItem[] = [
     backdrop: 'plants',
   },
   {
+    id: 'c11',
+    category: 'character',
+    title: 'Ana',
+    subtitle: 'O rugăciune spusă în șoaptă',
+    reference: '1 Samuel 1:9–20',
+    body: 'Ana își dorea un copil și s-a rugat la Șilo. Buzele i se mișcau, dar glasul nu i se auzea. Preotul Eli a înțeles-o greșit la început. După ce Ana i-a spus ce o apăsa, el i-a urat să plece în pace. Mai târziu, ea a născut un fiu și l-a numit Samuel.',
+    thought: 'Poți spune înaintea lui Dumnezeu și lucrurile pe care abia reușești să le rostești.',
+    backdrop: 'homeMorning',
+  },
+  {
     id: 'c6',
     category: 'character',
     title: 'David',
@@ -128,8 +138,18 @@ export const feedItems: FeedItem[] = [
     thought: 'Nimeni nu este prea departe ca să primească un nou început.',
     backdrop: 'sun',
   },
+  {
+    id: 'c12',
+    category: 'character',
+    title: 'Priscila și Acuila',
+    subtitle: 'Adevărul explicat cu grijă',
+    reference: 'Fapte 18:24–26',
+    body: 'La Efes, Priscila și Acuila l-au auzit pe Apolo vorbind cu înflăcărare despre Isus. Apolo cunoștea bine Scripturile, dar știa doar despre botezul lui Ioan. Cei doi l-au luat deoparte și i-au explicat mai amănunțit calea lui Dumnezeu.',
+    thought: 'Poți ajuta pe cineva să înțeleagă mai bine ceva și să îi protejezi demnitatea, alegând locul și tonul potrivit.',
+    backdrop: 'people',
+  },
 
-  // Minuni (10)
+  // Minuni
   {
     id: 'm_sc1',
     category: 'miracle',
@@ -220,8 +240,26 @@ export const feedItems: FeedItem[] = [
     thought: 'Dumnezeu nu rămâne rece la lacrimile tale; El plânge cu tine și aduce viață.',
     backdrop: 'sun',
   },
+  {
+    id: 'm_sc11',
+    category: 'miracle',
+    title: 'Omul născut orb',
+    reference: 'Ioan 9:1–7',
+    body: 'Când Isus a întâlnit un om orb din naștere, ucenicii L-au întrebat pe cine să învinuiască. Isus a respins explicația lor, a pus tină pe ochii omului și l-a trimis să se spele în scăldătoarea Siloamului. Omul s-a întors văzând.',
+    thought: 'Isus te invită să vezi omul din fața ta și să te întrebi cum îi poți veni în ajutor.',
+    backdrop: 'shore',
+  },
+  {
+    id: 'm_sc12',
+    category: 'miracle',
+    title: 'La Poarta Frumoasă',
+    reference: 'Fapte 3:1–10',
+    body: 'La poarta templului, un om care nu putuse merge din naștere le-a cerut bani lui Petru și Ioan. Petru s-a oprit, l-a privit și l-a ridicat de mână în numele lui Isus Hristos. Omul a început să meargă și a intrat cu ei în templu, lăudându-L pe Dumnezeu.',
+    thought: 'Grija poate începe prin a te opri și a-i da atenție omului pe lângă care ceilalți trec grăbiți.',
+    backdrop: 'sun',
+  },
 
-  // Pilde (10)
+  // Pilde
   {
     id: 'p1',
     category: 'parable',
@@ -312,8 +350,26 @@ export const feedItems: FeedItem[] = [
     thought: 'Când descoperi dragostea lui Dumnezeu, inima ta găsește în sfârșit odihnă.',
     backdrop: 'dawn',
   },
+  {
+    id: 'p11',
+    category: 'parable',
+    title: 'Văduva stăruitoare',
+    reference: 'Luca 18:1–8',
+    body: 'O văduvă a venit iar și iar la un judecător și i-a cerut să îi facă dreptate. O vreme, el a refuzat. În cele din urmă, a ascultat-o fiindcă ea a continuat să vină. Isus a spus pilda ca să îi încurajeze pe oameni să se roage mereu și să nu se descurajeze.',
+    thought: 'Poți reveni la aceeași rugăciune și poți cere din nou ca Dumnezeu să facă dreptate.',
+    backdrop: 'trail',
+  },
+  {
+    id: 'p12',
+    category: 'parable',
+    title: 'Slujitorul care n-a iertat',
+    reference: 'Matei 18:23–35',
+    body: 'Un împărat i-a șters slujitorului său o datorie uriașă. Îndată după aceea, slujitorul i-a cerut altui om să îi plătească o datorie mult mai mică și a refuzat să îi dea timp. Când a aflat, împăratul l-a chemat înapoi și i-a cerut socoteală pentru felul în care s-a purtat.',
+    thought: 'Adu-ți aminte de o ocazie în care ai primit iertare. Cum schimbă asta felul în care privești pe cineva care ți-a greșit?',
+    backdrop: 'homeNight',
+  },
 
-  // Versete (10)
+  // Versete
   {
     id: 'v1',
     category: 'verse',
@@ -393,6 +449,22 @@ export const feedItems: FeedItem[] = [
     body: '„Prietenul adevărat iubește oricând, și în nenorocire ajunge ca un frate.”',
     thought: 'Gândește-te la un prieten drag și trimite-i un gând bun astăzi.',
     backdrop: 'people',
+  },
+  {
+    id: 'v11',
+    category: 'verse',
+    reference: 'Isaia 43:2 · parafrazare',
+    body: 'Când treci prin ape, voi fi cu tine. Râurile nu te vor înghiți, iar flăcările nu te vor mistui când treci prin foc.',
+    thought: 'Dumnezeu îi promite poporului Său că va fi cu el în încercare. Ce sprijin ai nevoie să ceri astăzi?',
+    backdrop: 'storybookShore',
+  },
+  {
+    id: 'v12',
+    category: 'verse',
+    reference: '2 Corinteni 12:9 · parafrazare',
+    body: 'Harul Meu îți ajunge. Puterea Mea își arată întreaga lucrare în slăbiciune.',
+    thought: 'Pavel vorbește deschis despre slăbiciunea lui. Și tu poți numi unde ai ajuns la capătul puterilor și poți cere ajutor.',
+    backdrop: 'dawn',
   },
 ];
 

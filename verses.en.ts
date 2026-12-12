@@ -1,7 +1,7 @@
 import type { FeedItem } from './verses';
 
 export const feedItemsEn: FeedItem[] = [
-  // People (10 essential figures in chronological order)
+  // People
   {
     id: 'c1',
     category: 'character',
@@ -53,6 +53,16 @@ export const feedItemsEn: FeedItem[] = [
     backdrop: 'plants',
   },
   {
+    id: 'c11',
+    category: 'character',
+    title: 'Hannah',
+    subtitle: 'A prayer spoken under her breath',
+    reference: '1 Samuel 1:9–20',
+    body: 'Hannah longed for a child and prayed at Shiloh. Her lips moved, but her voice could not be heard. At first, Eli the priest misunderstood her. After Hannah told him what weighed on her, he sent her away in peace. Later she gave birth to a son and named him Samuel.',
+    thought: 'You can bring even the things you can barely put into words before God.',
+    backdrop: 'homeMorning',
+  },
+  {
     id: 'c6',
     category: 'character',
     title: 'David',
@@ -102,8 +112,18 @@ export const feedItemsEn: FeedItem[] = [
     thought: 'No one is ever too far away for a brand new beginning.',
     backdrop: 'sun',
   },
+  {
+    id: 'c12',
+    category: 'character',
+    title: 'Priscilla and Aquila',
+    subtitle: 'Explaining the truth with care',
+    reference: 'Acts 18:24–26',
+    body: 'In Ephesus, Priscilla and Aquila heard Apollos speaking eagerly about Jesus. Apollos knew the Scriptures well, but he only knew about John’s baptism. The two took him aside and explained God’s way to him more fully.',
+    thought: 'You can help someone understand something and protect their dignity by choosing the right setting and tone.',
+    backdrop: 'people',
+  },
 
-  // Miracles (10)
+  // Miracles
   {
     id: 'm_sc1',
     category: 'miracle',
@@ -194,8 +214,26 @@ export const feedItemsEn: FeedItem[] = [
     thought: 'God is never distant from your tears; He grieves with you and brings hope.',
     backdrop: 'sun',
   },
+  {
+    id: 'm_sc11',
+    category: 'miracle',
+    title: 'The man born blind',
+    reference: 'John 9:1–7',
+    body: 'When Jesus met a man who had been blind from birth, the disciples asked who was to blame. Jesus rejected their explanation, put mud on the man’s eyes, and sent him to wash in the Pool of Siloam. The man came back able to see.',
+    thought: 'Jesus invites you to pay attention to the person in front of you and ask how you can help.',
+    backdrop: 'shore',
+  },
+  {
+    id: 'm_sc12',
+    category: 'miracle',
+    title: 'At the Beautiful Gate',
+    reference: 'Acts 3:1–10',
+    body: 'At the temple gate, a man who had never been able to walk asked Peter and John for money. Peter stopped, looked at him, and took his hand to raise him up in the name of Jesus Christ. The man began to walk and went into the temple with them, praising God.',
+    thought: 'Care can begin when you stop and pay attention to someone others are hurrying past.',
+    backdrop: 'sun',
+  },
 
-  // Parables (10)
+  // Parables
   {
     id: 'p1',
     category: 'parable',
@@ -286,8 +324,26 @@ export const feedItemsEn: FeedItem[] = [
     thought: 'When you discover God’s love, your heart finally finds its home.',
     backdrop: 'dawn',
   },
+  {
+    id: 'p11',
+    category: 'parable',
+    title: 'The persistent widow',
+    reference: 'Luke 18:1–8',
+    body: 'A widow came to a judge again and again asking him to give her justice. For a while he refused. In the end he heard her case because she kept coming back. Jesus told the parable to encourage people to keep praying and not lose heart.',
+    thought: 'You can return to the same prayer and ask God for justice again.',
+    backdrop: 'trail',
+  },
+  {
+    id: 'p12',
+    category: 'parable',
+    title: 'The unforgiving servant',
+    reference: 'Matthew 18:23–35',
+    body: 'A king canceled a huge debt for his servant. Just afterward, the servant demanded that another man pay him a much smaller debt and refused to give him more time. When the king heard, he called the servant back to answer for the way he had behaved.',
+    thought: 'Remember a time when you received forgiveness. How does it change the way you see someone who has wronged you?',
+    backdrop: 'homeNight',
+  },
 
-  // Verses (10)
+  // Verses
   {
     id: 'v1',
     category: 'verse',
@@ -367,5 +423,21 @@ export const feedItemsEn: FeedItem[] = [
     body: '“A friend loves at all times, and a brother is born for adversity.”',
     thought: 'Think of a dear friend and send them a kind note today.',
     backdrop: 'people',
+  },
+  {
+    id: 'v11',
+    category: 'verse',
+    reference: 'Isaiah 43:2 · paraphrase',
+    body: 'When you pass through water, I will be with you. Rivers will not swallow you, and flames will not consume you when you go through fire.',
+    thought: 'God promises His people that He will be with them in hardship. What support do you need to ask for today?',
+    backdrop: 'storybookShore',
+  },
+  {
+    id: 'v12',
+    category: 'verse',
+    reference: '2 Corinthians 12:9 · paraphrase',
+    body: 'My grace is enough for you. My power does its fullest work in weakness.',
+    thought: 'Paul speaks openly about his weakness. You can name where you have reached the end of your strength and ask for help too.',
+    backdrop: 'dawn',
   },
 ];
