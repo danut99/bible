@@ -17,12 +17,14 @@ import { MoodEntry, MoodSupport } from './MoodSupport';
 import { detectDeviceLang, strings, type Lang } from './i18n';
 import { defaultSettings, listenToMomentReminders, syncReminders, type ReminderSettings } from './notifications';
 import { emptyReadingProgress, readReadingProgress, type DiscoverPosition, type MomentProgress, type MomentStage, type ReadingProgress } from './readingProgress';
-import { SettingsView } from './SettingsView';
+import { SettingsView, type SettingsSection } from './SettingsView';
+import { QuietShieldIntro } from './QuietShieldSettings';
 import { VerseScroll } from './VerseScroll';
 import { getChapters, storyOrder, type Chapter, type Step, type StoryStep } from './story';
 import { listenToAndroidMoments, tovaAndroid, type MomentDestination } from './tovaAndroid';
 
 const onboardingKey = 'un-ragaz.opening-complete.v1';
+const quietShieldIntroKey = 'tova.quiet-shield-intro.v1';
 const dailyLogKey = 'tova.daily-log.v1';
 const savedVersesKey = 'tova.saved-verses.v1';
 const goodThingsKey = 'tova.good-things.v1';
@@ -43,6 +45,10 @@ function Opening() {
   const storedJournal = useRef<JournalEntry[]>([]);
   const journalWrite = useRef<Promise<void>>(Promise.resolve());
   const [settings, setSettings] = useState<ReminderSettings>(defaultSettings);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('reminders');
+  const [hasFinishedStory, setHasFinishedStory] = useState(false);
+  const [hasSeenShieldIntro, setHasSeenShieldIntro] = useState(false);
+  const [showShieldIntro, setShowShieldIntro] = useState(false);
   const [reminderStatus, setReminderStatus] = useState<string | null>(null);
   const [readingProgress, setReadingProgress] = useState(emptyReadingProgress);
   const storedReadingProgress = useRef(emptyReadingProgress);
@@ -103,6 +109,22 @@ function Opening() {
     tovaAndroid.setShieldCompletedDay(completedToday ? todayKey : '').catch(() => undefined);
   }, [ready, todayKey, completedToday]);
 
+  useEffect(() => {
+    if (!tovaAndroid || !ready || !hasFinishedStory || hasSeenShieldIntro || step !== 'home') return;
+    let active = true;
+    function showIntro(alreadyConfigured: boolean) {
+      if (!active) return;
+      setHasSeenShieldIntro(true);
+      AsyncStorage.setItem(quietShieldIntroKey, 'yes').catch(() => undefined);
+      if (!alreadyConfigured) setShowShieldIntro(true);
+    }
+    tovaAndroid.getShieldState().then(
+      shield => showIntro(shield.usageAccess && shield.overlayAccess),
+      () => showIntro(false),
+    );
+    return () => { active = false; };
+  }, [ready, hasFinishedStory, hasSeenShieldIntro, step]);
+
   // Preload scene and character artwork in the background so transitions feel instant on mobile.
   useEffect(() => {
     preloadSources.forEach((src) => {
@@ -129,11 +151,16 @@ function Opening() {
       AsyncStorage.getItem(langKey),
       AsyncStorage.getItem(goodThingsKey),
       AsyncStorage.getItem(readingProgressKey).catch(() => null),
-    ]).then(([onboarded, rawLog, rawSaved, rawSettings, rawLang, rawGood, rawReading]) => {
+      AsyncStorage.getItem(quietShieldIntroKey).catch(() => null),
+    ]).then(([onboarded, rawLog, rawSaved, rawSettings, rawLang, rawGood, rawReading, shieldIntro]) => {
       if (!active) return;
       storedReadingProgress.current = readReadingProgress(rawReading);
       setReadingProgress(storedReadingProgress.current);
-      if (onboarded === 'yes') setStep('home');
+      if (onboarded === 'yes') {
+        setHasFinishedStory(true);
+        setStep('home');
+      }
+      setHasSeenShieldIntro(shieldIntro === 'yes');
       if (rawLang === 'ro' || rawLang === 'en') setLang(rawLang);
       if (rawLog) {
         try {
@@ -219,6 +246,7 @@ function Opening() {
   }
 
   function finishStory() {
+    setHasFinishedStory(true);
     AsyncStorage.setItem(onboardingKey, 'yes').catch(() => undefined);
     goTo('home');
   }
@@ -407,6 +435,17 @@ function Opening() {
   return (
     <SafeAreaView style={styles.safe} edges={['left', 'right']}>
       <StatusBar style="light" />
+      {showShieldIntro && (
+        <QuietShieldIntro
+          lang={lang}
+          onClose={() => setShowShieldIntro(false)}
+          onContinue={() => {
+            setShowShieldIntro(false);
+            setSettingsSection('shield');
+            goTo('settings', true);
+          }}
+        />
+      )}
       {ready && step === 'scroll' && (
         <Animated.View style={[styles.scrollWrap, { opacity }]}>
           <VerseScroll
@@ -621,6 +660,8 @@ function Opening() {
                   settings={settings}
                   statusNote={reminderStatus}
                   completedToday={completedToday}
+                  section={settingsSection}
+                  onSectionChange={setSettingsSection}
                   onChange={updateSettings}
                   onReplayStory={() => goTo('meeting')}
                   onResetProgress={resetProgress}

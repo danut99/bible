@@ -36,7 +36,7 @@ class QuietShieldService : Service() {
 
   private val checkApps = object : Runnable {
     override fun run() {
-      val selected = prefs.getStringSet("shieldApps", emptySet()).orEmpty()
+      val selected = selectedShieldPackages()
       if (selected.isEmpty() || !hasUsageAccess() || !Settings.canDrawOverlays(this@QuietShieldService)) {
         stopSelf()
         return

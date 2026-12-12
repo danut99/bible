@@ -14,6 +14,18 @@ import java.util.Locale
 internal fun Context.tovaPreferences(): SharedPreferences =
   getSharedPreferences("tova-android", Context.MODE_PRIVATE)
 
+internal val quietShieldApps = listOf(
+  "Facebook" to listOf("com.facebook.katana"),
+  "Instagram" to listOf("com.instagram.android"),
+  "TikTok" to listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill"),
+  "YouTube" to listOf("com.google.android.youtube"),
+)
+
+internal val quietShieldPackages = quietShieldApps.flatMap { it.second }.toSet()
+
+internal fun Context.selectedShieldPackages(): Set<String> =
+  tovaPreferences().getStringSet("shieldApps", emptySet()).orEmpty().intersect(quietShieldPackages)
+
 internal fun Context.tovaLanguage(): Context {
   val language = tovaPreferences().getString("language", "en") ?: "en"
   val localized = Configuration(resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) }

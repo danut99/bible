@@ -5,6 +5,15 @@ import { formatHour, type ReminderSettings } from './notifications';
 import { fonts, PlushButton } from './Plush';
 import { detailStyles } from './detailStyles';
 import { QuietShieldSettings } from './QuietShieldSettings';
+import { tovaAndroid } from './tovaAndroid';
+
+export type SettingsSection = 'reminders' | 'shield' | 'general';
+
+const sections: SettingsSection[] = tovaAndroid ? ['reminders', 'shield', 'general'] : ['reminders', 'general'];
+const sectionLabels = {
+  ro: { reminders: 'Remindere', shield: 'Blocare', general: 'General' },
+  en: { reminders: 'Reminders', shield: 'Shield', general: 'General' },
+} as const;
 
 function adjustTime(hour: number, minute: number, deltaMinutes: number, minHour: number, maxHour: number) {
   const total = hour * 60 + minute + deltaMinutes;
@@ -17,6 +26,8 @@ export function SettingsView({
   settings,
   statusNote,
   completedToday,
+  section,
+  onSectionChange,
   onChange,
   onReplayStory,
   onResetProgress,
@@ -26,6 +37,8 @@ export function SettingsView({
   settings: ReminderSettings;
   statusNote: string | null;
   completedToday: boolean;
+  section: SettingsSection;
+  onSectionChange: (section: SettingsSection) => void;
   onChange: (next: ReminderSettings) => void;
   onReplayStory: () => void;
   onResetProgress: () => void;
@@ -52,10 +65,23 @@ export function SettingsView({
   return (
     <View style={styles.wrap}>
       <Text accessibilityRole="header" style={styles.heading}>{t.settingsLabel}</Text>
+      <View accessibilityRole="tablist" style={styles.tabs}>
+        {sections.map(value => (
+          <Pressable
+            key={value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: section === value }}
+            onPress={() => onSectionChange(value)}
+            style={[styles.tab, section === value && styles.tabSelected]}
+          >
+            <Text style={[styles.tabLabel, section === value && styles.tabLabelSelected]}>
+              {sectionLabels[lang][value]}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
 
-      <View style={styles.card}>
-        <Text style={styles.eyebrow}>{t.settingsRemindersEyebrow}</Text>
-
+      {section === 'reminders' && <View style={styles.card}>
         <View style={styles.row}>
           <Text style={styles.rowTitle}>{t.settingsMorning}</Text>
           <Switch
@@ -140,12 +166,11 @@ export function SettingsView({
             {statusNote ?? t.settingsWebNote}
           </Text>
         )}
-      </View>
+      </View>}
 
-      <QuietShieldSettings lang={lang} completedToday={completedToday} />
+      {section === 'shield' && <QuietShieldSettings lang={lang} completedToday={completedToday} />}
 
-      <View style={styles.card}>
-        <Text style={styles.eyebrow}>{t.settingsAppEyebrow}</Text>
+      {section === 'general' && <View style={styles.card}>
         <Pressable accessibilityRole="button" onPress={onReplayStory} style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}>
           <Text style={styles.actionRowText}>{t.settingsReplay}</Text>
           <Text style={styles.actionRowArrow}>›</Text>
@@ -178,7 +203,7 @@ export function SettingsView({
             </View>
           </View>
         )}
-      </View>
+      </View>}
 
       <Text style={styles.footer}>{t.settingsFooter}</Text>
     </View>
@@ -186,6 +211,11 @@ export function SettingsView({
 }
 
 const settingsStyles = StyleSheet.create({
+  tabs: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, backgroundColor: '#14261de6' },
+  tab: { flex: 1, minHeight: 40, paddingHorizontal: 4, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  tabSelected: { backgroundColor: '#fcf2d9' },
+  tabLabel: { color: '#f0dfbf', fontFamily: fonts.medium, fontSize: 15, textAlign: 'center' },
+  tabLabelSelected: { color: '#32271c', fontFamily: fonts.semibold },
   langRow: { flexDirection: 'row', gap: 10 },
   langBtn: {
     flex: 1,

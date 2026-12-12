@@ -2,13 +2,11 @@ package expo.modules.tovaandroid
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import java.text.Collator
 
 class TovaAndroidModule : Module() {
   private val context: Context
@@ -35,17 +33,18 @@ class TovaAndroidModule : Module() {
         "usageAccess" to context.hasUsageAccess(),
         "overlayAccess" to Settings.canDrawOverlays(context),
         "running" to QuietShieldService.running,
-        "selectedApps" to context.tovaPreferences().getStringSet("shieldApps", emptySet()).orEmpty().toList(),
+        "selectedApps" to context.selectedShieldPackages().toList(),
       )
     }
 
     AsyncFunction("getShieldApps") {
-      launchableApps().map { (packageName, label) -> mapOf("packageName" to packageName, "label" to label) }
+      quietShieldApps.map { (label, packages) ->
+        mapOf("label" to label, "packages" to packages, "installed" to packages.any(::canLaunch))
+      }
     }
 
     AsyncFunction("setShieldApps") { packages: List<String> ->
-      val eligible = launchableApps().map { it.first }.toSet()
-      val selected = packages.filter { it in eligible }.toSet()
+      val selected = packages.intersect(quietShieldPackages)
       context.tovaPreferences().edit().putStringSet("shieldApps", selected).apply()
       if (selected.isEmpty()) context.stopService(Intent(context, QuietShieldService::class.java))
       selected.toList()
@@ -61,8 +60,8 @@ class TovaAndroidModule : Module() {
     }
 
     AsyncFunction("startShield") {
-      val selected = context.tovaPreferences().getStringSet("shieldApps", emptySet()).orEmpty()
-      if (selected.isEmpty() || !context.hasUsageAccess() || !Settings.canDrawOverlays(context)) {
+      val selected = context.selectedShieldPackages()
+      if (selected.none(::canLaunch) || !context.hasUsageAccess() || !Settings.canDrawOverlays(context)) {
         return@AsyncFunction false
       }
       val intent = Intent(context, QuietShieldService::class.java)
@@ -79,23 +78,6 @@ class TovaAndroidModule : Module() {
     }
   }
 
-  private fun launchableApps(): List<Pair<String, String>> {
-    val manager = context.packageManager
-    val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-    val homePackages = manager.queryIntentActivities(home, 0).map { it.activityInfo.packageName }.toSet()
-    val collator = Collator.getInstance()
-    return manager.queryIntentActivities(launcher, 0)
-      .asSequence()
-      .filter { activity ->
-        val info = activity.activityInfo
-        info.packageName != context.packageName &&
-          info.packageName !in homePackages &&
-          info.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0
-      }
-      .distinctBy { it.activityInfo.packageName }
-      .map { it.activityInfo.packageName to it.loadLabel(manager).toString() }
-      .sortedWith { left, right -> collator.compare(left.second, right.second) }
-      .toList()
-  }
+  private fun canLaunch(packageName: String): Boolean =
+    context.packageManager.getLaunchIntentForPackage(packageName) != null
 }

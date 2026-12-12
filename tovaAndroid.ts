@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { Linking, Platform } from 'react-native';
 import type { MomentKind } from './daily';
 
-export type ShieldApp = { packageName: string; label: string };
+export type ShieldApp = { label: string; packages: string[]; installed: boolean };
 export type ShieldState = {
   usageAccess: boolean;
   overlayAccess: boolean;
