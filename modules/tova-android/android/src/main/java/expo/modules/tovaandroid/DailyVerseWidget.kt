@@ -38,10 +38,11 @@ class DailyVerseWidget : AppWidgetProvider() {
       val strings = context.tovaLanguage()
       val verse = todaysVerse(context)
       val views = RemoteViews(context.packageName, R.layout.tova_verse_widget).apply {
+        setImageViewResource(R.id.tova_widget_scenery, currentScenery())
         setTextViewText(R.id.tova_widget_title, strings.getText(R.string.tova_widget_title))
         setTextViewText(R.id.tova_widget_verse, verse?.first ?: strings.getText(R.string.tova_widget_open))
         setTextViewText(R.id.tova_widget_reference, verse?.second.orEmpty())
-        context.momentIntent("morning")?.let { intent ->
+        context.tovaIntent("moment/morning")?.let { intent ->
           val open = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
           setOnClickPendingIntent(R.id.tova_widget_root, open)
         }

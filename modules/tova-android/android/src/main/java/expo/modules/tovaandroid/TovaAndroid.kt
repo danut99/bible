@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Process
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -32,10 +33,10 @@ internal fun Context.tovaLanguage(): Context {
   return createConfigurationContext(localized)
 }
 
-internal fun Context.momentIntent(kind: String): Intent? =
+internal fun Context.tovaIntent(route: String): Intent? =
   packageManager.getLaunchIntentForPackage(packageName)?.apply {
     action = Intent.ACTION_VIEW
-    data = Uri.parse("tova://moment/$kind")
+    data = Uri.parse("tova://$route")
     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
   }
 
@@ -46,3 +47,9 @@ internal fun Context.hasUsageAccess(): Boolean {
 }
 
 internal fun todayKey() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+internal fun currentScenery() = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+  in 5..11 -> R.drawable.tova_home_morning
+  in 12..17 -> R.drawable.tova_home_day
+  else -> R.drawable.tova_home_night
+}

@@ -6,6 +6,18 @@ plugins {
 group = 'expo.modules.tovaandroid'
 version = '1.0.0'
 
+def tovaArtwork = layout.buildDirectory.dir('generated/res/tovaArtwork')
+def copyTovaArtwork = tasks.register('copyTovaArtwork', Sync) {
+  from(rootProject.file('../assets/onboarding')) {
+    include 'home-morning.webp', 'home-day.webp', 'home-night.webp', 'shepherd-home-v1.webp'
+    rename { name -> 'tova_' + name.replace('-', '_') }
+  }
+  into(tovaArtwork.map { it.dir('drawable-nodpi') })
+}
+
 android {
   namespace 'expo.modules.tovaandroid'
+  sourceSets.main.res.srcDir(tovaArtwork)
 }
+
+tasks.named('preBuild').configure { dependsOn(copyTovaArtwork) }

@@ -24,9 +24,9 @@ export const tovaAndroid = Platform.OS === 'android'
     }>('TovaAndroid')
   : null;
 
-export type MomentDestination = MomentKind | 'current';
+export type TovaDestination = MomentKind | 'current' | 'shield';
 
-export function listenToAndroidMoments(onOpen: (kind: MomentDestination) => void) {
+export function listenToAndroidLinks(onOpen: (destination: TovaDestination) => void) {
   if (!tovaAndroid) return;
 
   let active = true;
@@ -34,6 +34,7 @@ export function listenToAndroidMoments(onOpen: (kind: MomentDestination) => void
     if (!active) return;
     if (url === 'tova://moment/morning') onOpen('morning');
     if (url === 'tova://moment/current') onOpen('current');
+    if (url === 'tova://quiet-shield') onOpen('shield');
   }
 
   const subscription = Linking.addEventListener('url', ({ url }) => handle(url));

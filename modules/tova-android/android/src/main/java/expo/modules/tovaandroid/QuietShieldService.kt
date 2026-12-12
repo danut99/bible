@@ -21,6 +21,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
 
 class QuietShieldService : Service() {
   private val handler = Handler(Looper.getMainLooper())
@@ -75,11 +76,6 @@ class QuietShieldService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    if (intent?.action == STOP_ACTION) {
-      stopSelf()
-      return START_NOT_STICKY
-    }
-
     val notification = createNotification()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -122,13 +118,9 @@ class QuietShieldService : Service() {
 
   private fun createNotification(): Notification {
     val strings = tovaLanguage()
-    val openIntent = momentIntent("current")?.let {
+    val openIntent = tovaIntent("quiet-shield")?.let {
       PendingIntent.getActivity(this, 1, it, PendingIntent.FLAG_IMMUTABLE)
     }
-    val stopIntent = PendingIntent.getService(
-      this, 2, Intent(this, QuietShieldService::class.java).setAction(STOP_ACTION),
-      PendingIntent.FLAG_IMMUTABLE,
-    )
     val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val channel = NotificationChannel(
         CHANNEL_ID, strings.getString(R.string.tova_shield_title), NotificationManager.IMPORTANCE_LOW,
@@ -146,24 +138,21 @@ class QuietShieldService : Service() {
       .setContentIntent(openIntent)
       .setOngoing(true)
       .setShowWhen(false)
-      .addAction(
-        Notification.Action.Builder(null, strings.getText(R.string.tova_shield_stop), stopIntent).build(),
-      )
       .build()
   }
 
   private fun showOverlay() {
     if (overlay != null) return
     val view = LayoutInflater.from(tovaLanguage()).inflate(R.layout.tova_shield_overlay, null)
+    view.findViewById<ImageView>(R.id.tova_shield_scenery).setImageResource(currentScenery())
     view.findViewById<Button>(R.id.tova_shield_open).setOnClickListener {
-      momentIntent("current")?.let { intent ->
+      tovaIntent("moment/current")?.let { intent ->
         startActivity(intent)
         foregroundPackage = null
         foregroundClass = null
         hideOverlay()
       }
     }
-    view.findViewById<Button>(R.id.tova_shield_stop).setOnClickListener { stopSelf() }
     val params = WindowManager.LayoutParams(
       WindowManager.LayoutParams.MATCH_PARENT,
       WindowManager.LayoutParams.MATCH_PARENT,
@@ -184,7 +173,6 @@ class QuietShieldService : Service() {
   companion object {
     private const val CHANNEL_ID = "tova-quiet-shield"
     private const val NOTIFICATION_ID = 24875
-    private const val STOP_ACTION = "expo.modules.tovaandroid.STOP_QUIET_SHIELD"
 
     @Volatile
     var running = false

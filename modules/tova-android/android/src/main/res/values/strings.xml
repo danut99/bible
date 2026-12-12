@@ -4,8 +4,9 @@
   <string name="tova_widget_open">Open Tova to see today’s verse.</string>
   <string name="tova_shield_title">Quiet Shield</string>
   <string name="tova_shield_notification">Quiet Shield is on for your selected apps.</string>
-  <string name="tova_shield_heading">Take a quiet moment</string>
-  <string name="tova_shield_body">Finish a daily moment in Tova to return to this app.</string>
-  <string name="tova_shield_open">Open Tova</string>
-  <string name="tova_shield_stop">Turn off Quiet Shield</string>
+  <string name="tova_shield_heading">Habit or choice?</string>
+  <string name="tova_shield_verse">“Guard your heart above all else, for the springs of life flow from it.”</string>
+  <string name="tova_shield_reference">Proverbs 4:23</string>
+  <string name="tova_shield_open">Choose stillness</string>
+  <string name="tova_shield_unlock">Finish the moment to continue.</string>
 </resources>

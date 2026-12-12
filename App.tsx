@@ -21,7 +21,7 @@ import { SettingsView, type SettingsSection } from './SettingsView';
 import { QuietShieldIntro } from './QuietShieldSettings';
 import { VerseScroll } from './VerseScroll';
 import { getChapters, storyOrder, type Chapter, type Step, type StoryStep } from './story';
-import { listenToAndroidMoments, tovaAndroid, type MomentDestination } from './tovaAndroid';
+import { listenToAndroidLinks, tovaAndroid, type TovaDestination } from './tovaAndroid';
 
 const onboardingKey = 'un-ragaz.opening-complete.v1';
 const quietShieldIntroKey = 'tova.quiet-shield-intro.v1';
@@ -54,7 +54,7 @@ function Opening() {
   const storedReadingProgress = useRef(emptyReadingProgress);
   const readingProgressWrite = useRef<Promise<void>>(Promise.resolve());
   const [momentDate, setMomentDate] = useState(() => new Date());
-  const [requestedMoment, setRequestedMoment] = useState<MomentDestination | null>(null);
+  const [requestedDestination, setRequestedDestination] = useState<TovaDestination | null>(null);
   const [periodOverride, setPeriodOverride] = useState<MomentKind | null>(null);
   const [clock, setClock] = useState(() => new Date());
   const [ready, setReady] = useState(false);
@@ -86,17 +86,22 @@ function Opening() {
     return () => { clearInterval(timer); subscription.remove(); };
   }, []);
 
-  useEffect(() => listenToMomentReminders(setRequestedMoment), []);
-  useEffect(() => listenToAndroidMoments(setRequestedMoment), []);
+  useEffect(() => listenToMomentReminders(setRequestedDestination), []);
+  useEffect(() => listenToAndroidLinks(setRequestedDestination), []);
 
-  const openRequestedMoment = useEffectEvent((kind: MomentDestination) => {
-    openMoment(kind === 'current' ? getCurrentPeriod() : kind, true);
+  const openRequestedDestination = useEffectEvent((destination: TovaDestination) => {
+    if (destination === 'shield') {
+      setSettingsSection('shield');
+      goTo('settings', true);
+    } else {
+      openMoment(destination === 'current' ? getCurrentPeriod() : destination, true);
+    }
   });
   useEffect(() => {
-    if (!ready || !requestedMoment) return;
-    openRequestedMoment(requestedMoment);
-    setRequestedMoment(null);
-  }, [ready, requestedMoment]);
+    if (!ready || !requestedDestination) return;
+    openRequestedDestination(requestedDestination);
+    setRequestedDestination(null);
+  }, [ready, requestedDestination]);
 
   useEffect(() => {
     if (!ready || !tovaAndroid) return;

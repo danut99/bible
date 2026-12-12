@@ -4,8 +4,9 @@
   <string name="tova_widget_open">Deschide Tova pentru a vedea versetul zilei.</string>
   <string name="tova_shield_title">Quiet Shield</string>
   <string name="tova_shield_notification">Quiet Shield este activ pentru aplicațiile alese.</string>
-  <string name="tova_shield_heading">Ia un răgaz</string>
-  <string name="tova_shield_body">Încheie un moment în Tova ca să revii la această aplicație.</string>
-  <string name="tova_shield_open">Deschide Tova</string>
-  <string name="tova_shield_stop">Oprește Quiet Shield</string>
+  <string name="tova_shield_heading">Reflex sau alegere?</string>
+  <string name="tova_shield_verse">„Păzește-ți inima mai mult decât orice, căci din ea ies izvoarele vieții.”</string>
+  <string name="tova_shield_reference">Proverbele 4:23</string>
+  <string name="tova_shield_open">Alege liniștea</string>
+  <string name="tova_shield_unlock">Încheie momentul pentru a continua.</string>
 </resources>
