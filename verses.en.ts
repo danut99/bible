@@ -10,7 +10,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Genesis 6:8–9 · 9:13',
     body: 'In a noisy and broken world, Noah chose to stay faithful and listen to God. He built an enormous ark on dry ground when no one around him understood why. After the flood, the rainbow in the sky stood as a lasting sign of God’s faithfulness.',
     thought: 'It is always worth doing what is right, even when you stand alone.',
-    backdrop: 'shore',
+    backdrop: 'dryLand',
   },
   {
     id: 'c2',
@@ -30,7 +30,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Genesis 37 · 50:20',
     body: 'Betrayed by his own brothers and sold far from home, Joseph walked through injustice and prison without losing his faith. Years later, as a leader in Egypt, he saved and forgave his family, saying God had turned harm into good.',
     thought: 'God can write a good chapter even after a painful beginning.',
-    backdrop: 'sun',
+    backdrop: 'homeDay',
   },
   {
     id: 'c4',
@@ -40,7 +40,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Exodus 3:10–12 · 14:21',
     body: 'Moses felt unqualified and struggled to find the right words, yet God answered simply: “I will be with you.” He led an entire nation out of slavery through the Red Sea and across the wilderness, receiving the Ten Commandments on the mountain.',
     thought: 'When you feel like you are not enough, the strength does not come from you alone.',
-    backdrop: 'shore',
+    backdrop: 'thirdDay',
   },
   {
     id: 'c5',
@@ -60,7 +60,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: '1 Samuel 16:7 · Psalm 23',
     body: 'The youngest brother, used to tending sheep on quiet hills, David grew to become king of Israel. He was far from flawless, yet he always brought an honest heart before God and left us the prayers and songs of the Psalms.',
     thought: 'People look at the outside, but God looks straight at the heart.',
-    backdrop: 'dawn',
+    backdrop: 'trail',
   },
   {
     id: 'c7',
@@ -70,7 +70,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Daniel 6:10–22',
     body: 'Far from his homeland, Daniel stayed honest and prayed each day by his open window, even when a new law forbade it. Thrown into the lions’ den, he was kept safe, showing that faithfulness in small daily habits builds courage for big moments.',
     thought: 'Your quiet daily habit gives you strength when hard days arrive.',
-    backdrop: 'night',
+    backdrop: 'homeNight',
   },
   {
     id: 'c8',
@@ -80,7 +80,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Luke 1:28–38',
     body: 'A young woman in Nazareth received the most unexpected news in history: she would become the mother of Jesus. Even without understanding everything ahead, she answered with calm trust: “Let it be to me according to Your word.”',
     thought: 'God often chooses ordinary people with open hearts.',
-    backdrop: 'dawn',
+    backdrop: 'homeMorning',
   },
   {
     id: 'c9',
@@ -90,7 +90,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Luke 5:1–11',
     body: 'Peter was warm, outspoken, and jumped in with his whole heart. After a long night catching nothing, he met Jesus on the shore. Even when he stumbled along the way, he stayed close and learned what true forgiveness feels like.',
     thought: 'You do not have to be perfect for God to call you beside Him.',
-    backdrop: 'people',
+    backdrop: 'storybookShore',
   },
   {
     id: 'c10',
@@ -100,7 +100,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Acts 9:1–18 · Philippians 4:7',
     body: 'At first, Paul fiercely opposed the early believers. Then one day on the road to Damascus, a bright light and an encounter with Jesus changed his whole life. He traveled thousands of miles and wrote letters of hope we still read today.',
     thought: 'No one is ever too far away for a brand new beginning.',
-    backdrop: 'creatures',
+    backdrop: 'sun',
   },
 
   // Miracles (10)
@@ -111,7 +111,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Luke 5:1–11',
     body: 'Peter had worked all night on the water and come back with empty nets, tired and discouraged. At Jesus’ gentle invitation, he tried deep water one more time. This time the nets filled so full the boats could barely carry them back.',
     thought: 'Sometimes joy arrives right where you thought your effort had come up empty.',
-    backdrop: 'shore',
+    backdrop: 'creatures',
   },
   {
     id: 'm_sc2',
@@ -120,7 +120,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'John 2:1–11',
     body: 'At a joyful family wedding, the wine ran out early, threatening to spoil the whole celebration. Quietly, without making a spectacle, Jesus turned six stone jars of water into the finest wine and saved the couple’s joy.',
     thought: 'God cares about the small, ordinary joys of your everyday life too.',
-    backdrop: 'dawn',
+    backdrop: 'homeDay',
   },
   {
     id: 'm_sc3',
@@ -129,7 +129,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Mark 4:35–41',
     body: 'A fierce storm swept over the lake and waves began filling the boat. Terrified, the disciples woke Jesus. He stood up, spoke calmly to the wind and waves, and in an instant everything grew completely still.',
     thought: 'No matter how loud the storm feels today, you are not alone in the boat.',
-    backdrop: 'night',
+    backdrop: 'darkShore',
   },
   {
     id: 'm_sc4',
@@ -174,7 +174,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Mark 5:35–42',
     body: 'A worried father begged Jesus to come heal his sick little girl. On the way came the hardest news possible, yet Jesus said gently: “Do not fear, only believe.” He took the girl by the hand and lifted her up alive.',
     thought: 'Where people say it is too late, God can still bring new life.',
-    backdrop: 'dawn',
+    backdrop: 'homeMorning',
   },
   {
     id: 'm_sc9',
@@ -183,7 +183,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Luke 17:11–19',
     body: 'Ten people isolated by illness called out from a distance for mercy, and Jesus healed every single one of them on the road. Out of all ten, only one turned back with joy to say thank you from the heart.',
     thought: 'Gratitude turns a received gift into a real encounter with God.',
-    backdrop: 'plants',
+    backdrop: 'trail',
   },
   {
     id: 'm_sc10',
@@ -221,7 +221,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Luke 10:25–37',
     body: 'A wounded traveler lies by the road while people in a hurry pass right by. Only an unexpected stranger stops, takes the time to care for his wounds, and brings him to safety. That is how Jesus showed what real love looks like.',
     thought: 'One kind act offered at the right moment speaks louder than a thousand good intentions.',
-    backdrop: 'plants',
+    backdrop: 'trail',
   },
   {
     id: 'p4',
@@ -230,7 +230,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Matthew 13:45–46',
     body: 'A merchant spends years searching for fine pearls. The day he discovers one truly rare pearl, he joyfully sells everything else to keep it. When you find what truly fills your heart, letting go of the rest feels light.',
     thought: 'Peace of soul is worth far more than the things we chase every day.',
-    backdrop: 'sun',
+    backdrop: 'storybookShore',
   },
   {
     id: 'p5',
@@ -239,7 +239,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Matthew 7:24–27',
     body: 'Two houses look identical on a sunny afternoon, yet one is built on sand and the other on solid rock. Only when the rain and wind arrive does the difference show. Building your life on steady, good habits keeps you grounded.',
     thought: 'The small, steady choices you make today build your foundation for harder days.',
-    backdrop: 'shore',
+    backdrop: 'dryLand',
   },
   {
     id: 'p6',
@@ -257,7 +257,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Matthew 13:31–32',
     body: 'A mustard seed is tiny, barely visible in the palm of your hand. Yet once planted, it grows so wide and strong that birds of the air come to rest and build nests in its branches.',
     thought: 'Never underestimate a small beginning offered in faith.',
-    backdrop: 'creatures',
+    backdrop: 'homeDay',
   },
   {
     id: 'p8',
@@ -310,7 +310,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'James 1:17',
     body: '“Every good gift and every perfect gift is from above, coming down from the Father of lights.”',
     thought: 'Pause for a second and enjoy one simple good gift in your day.',
-    backdrop: 'dawn',
+    backdrop: 'firstLight',
   },
   {
     id: 'v4',
@@ -342,7 +342,7 @@ export const feedItemsEn: FeedItem[] = [
     reference: 'Psalm 34:18',
     body: '“The Lord is near to the brokenhearted and saves the crushed in spirit.”',
     thought: 'On the hardest days, God is not far away; He is right beside you.',
-    backdrop: 'night',
+    backdrop: 'homeNight',
   },
   {
     id: 'v8',

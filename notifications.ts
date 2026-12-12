@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { momentKinds, type MomentKind } from './daily';
 import { strings, type Lang } from './i18n';
 
 export type ReminderSettings = {
@@ -30,6 +31,38 @@ export function formatHour(hour: number, minute: number) {
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
+const reminderText = {
+  morning: ['notifMorningTitle', 'notifMorningBody'],
+  midday: ['notifMiddayTitle', 'notifMiddayBody'],
+  evening: ['notifEveningTitle', 'notifEveningBody'],
+} as const;
+const reminderChannelId = 'tova-reminders';
+
+export function listenToMomentReminders(onOpen: (kind: MomentKind) => void) {
+  if (Platform.OS === 'web') return;
+  let lastHandled: string | undefined;
+
+  function handleResponse(response: Notifications.NotificationResponse | null) {
+    if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    const { request, date } = response.notification;
+    const { data, title, body } = request.content;
+    const kind = momentKinds.find(value => value === data?.momentKind) ?? momentKinds.find(value => {
+      // Older reminders were already scheduled without a route in their payload.
+      const [titleKey, bodyKey] = reminderText[value];
+      return Object.values(strings).some(t => t[titleKey] === title && t[bodyKey] === body);
+    });
+    const key = `${request.identifier}-${date}`;
+    if (!kind || key === lastHandled) return;
+    lastHandled = key;
+    onOpen(kind);
+    Notifications.clearLastNotificationResponse();
+  }
+
+  const subscription = Notifications.addNotificationResponseReceivedListener(handleResponse);
+  handleResponse(Notifications.getLastNotificationResponse());
+  return () => subscription.remove();
+}
+
 export async function syncReminders(settings: ReminderSettings, lang: Lang = 'ro'): Promise<'ok' | 'web' | 'denied'> {
   if (Platform.OS === 'web') return 'web';
   const t = strings[lang];
@@ -44,6 +77,14 @@ export async function syncReminders(settings: ReminderSettings, lang: Lang = 'ro
     return 'ok';
   }
 
+  const channelId = Platform.OS === 'android' ? reminderChannelId : undefined;
+  if (channelId) {
+    await Notifications.setNotificationChannelAsync(channelId, {
+      name: t.reminderChannelName,
+      importance: Notifications.AndroidImportance.DEFAULT,
+    });
+  }
+
   const current = await Notifications.getPermissionsAsync();
   let status = current.status;
   if (status !== 'granted') {
@@ -52,44 +93,20 @@ export async function syncReminders(settings: ReminderSettings, lang: Lang = 'ro
   }
   if (status !== 'granted') return 'denied';
 
-  if (settings.morningEnabled) {
+  for (const kind of momentKinds) {
+    if (!settings[`${kind}Enabled`]) continue;
+    const [titleKey, bodyKey] = reminderText[kind];
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: t.notifMorningTitle,
-        body: t.notifMorningBody,
+        title: t[titleKey],
+        body: t[bodyKey],
+        data: { momentKind: kind },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour: settings.morningHour,
-        minute: settings.morningMinute,
-      },
-    });
-  }
-
-  if (settings.middayEnabled) {
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: t.notifMiddayTitle,
-        body: t.notifMiddayBody,
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour: settings.middayHour,
-        minute: settings.middayMinute,
-      },
-    });
-  }
-
-  if (settings.eveningEnabled) {
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: t.notifEveningTitle,
-        body: t.notifEveningBody,
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour: settings.eveningHour,
-        minute: settings.eveningMinute,
+        hour: settings[`${kind}Hour`],
+        minute: settings[`${kind}Minute`],
+        channelId,
       },
     });
   }

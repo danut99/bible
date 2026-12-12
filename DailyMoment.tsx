@@ -2,15 +2,18 @@ import { useEffect, useState } from 'react';
 import { AppState, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { getDevotionalById, getWeekDays, type DailyDevotional, type DailyLog, type MomentKind } from './daily';
+import { detailStyles } from './detailStyles';
 import { strings, type Lang } from './i18n';
+import type { Mood } from './moodMoments';
 import { fonts, PlushButton } from './Plush';
 import { formatShareMessage, shareText } from './share';
 import { getFeedItemById } from './verses';
 
-export type GoodThingEntry = {
+export type JournalEntry = {
   id: string;
   dateKey: string;
   text: string;
+  source?: { type: 'mood'; mood: Mood };
 };
 
 function formatShortDate(dateKey: string, lang: Lang) {
@@ -18,7 +21,7 @@ function formatShortDate(dateKey: string, lang: Lang) {
   if (!y || !m || !d) return dateKey;
   const date = new Date(y, m - 1, d);
   try {
-    return date.toLocaleDateString(lang === 'ro' ? 'ro-RO' : 'en-US', { day: 'numeric', month: 'short' });
+    return date.toLocaleDateString(lang === 'ro' ? 'ro-RO' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' });
   } catch {
     return dateKey;
   }
@@ -26,17 +29,21 @@ function formatShortDate(dateKey: string, lang: Lang) {
 
 const durations = [60, 120, 180] as const;
 
-export function MomentTabs({ stage, lang, onStageChange }: { stage: 0 | 1 | 2; lang: Lang; onStageChange: (next: 0 | 1 | 2) => void }) {
+export function MomentTabs({ stage, labels, onStageChange }: {
+  stage: 0 | 1 | 2;
+  labels: readonly [string, string, string];
+  onStageChange: (next: 0 | 1 | 2) => void;
+}) {
   return (
     <View style={styles.tabBar} accessibilityRole="tablist">
-      {strings[lang].stageTabs.map((label, idx) => {
+      {labels.map((label, idx) => {
         const active = stage === idx;
         const done = idx < stage;
         return (
           <Pressable
             key={label}
             accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
+            aria-selected={active}
             onPress={() => onStageChange(idx as 0 | 1 | 2)}
             style={[styles.tabPill, active && styles.tabPillActive]}
           >
@@ -82,7 +89,8 @@ export function DailyMomentFlow({
   devotional,
   stage,
   saved,
-  initialGoodThing,
+  goodThing,
+  onGoodThingChange,
   onToggleSave,
   onStageChange,
   onComplete,
@@ -92,7 +100,8 @@ export function DailyMomentFlow({
   devotional: DailyDevotional;
   stage: 0 | 1 | 2;
   saved: boolean;
-  initialGoodThing?: string;
+  goodThing: string;
+  onGoodThingChange: (text: string) => void;
   onToggleSave: () => void;
   onStageChange: (next: 0 | 1 | 2) => void;
   onComplete: (goodThing?: string) => void;
@@ -102,14 +111,11 @@ export function DailyMomentFlow({
   const [remaining, setRemaining] = useState<number>(60);
   const [running, setRunning] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [goodThingDraft, setGoodThingDraft] = useState(initialGoodThing ?? '');
-
-  useEffect(() => {
-    setGoodThingDraft(initialGoodThing ?? '');
-  }, [initialGoodThing, kind]);
 
   async function handleShare() {
-    const quoted = lang === 'ro' ? `„${devotional.verse}”` : `“${devotional.verse}”`;
+    const quoted = / · (parafrazare|paraphrase)$/.test(devotional.reference)
+      ? devotional.verse
+      : lang === 'ro' ? `„${devotional.verse}”` : `“${devotional.verse}”`;
     const result = await shareText(formatShareMessage({ text: quoted, reference: devotional.reference }));
     if (result === 'copied') {
       setCopied(true);
@@ -185,7 +191,9 @@ export function DailyMomentFlow({
           <View style={styles.cardBody}>
             <Text style={styles.eyebrow}>{periodLabel} · {devotional.reference}</Text>
             <Text accessibilityRole="header" style={styles.title}>{devotional.title}</Text>
-            <Text style={styles.verse}>{lang === 'ro' ? `„${devotional.verse}”` : `“${devotional.verse}”`}</Text>
+            <Text style={styles.verse}>{/ · (parafrazare|paraphrase)$/.test(devotional.reference)
+              ? devotional.verse
+              : lang === 'ro' ? `„${devotional.verse}”` : `“${devotional.verse}”`}</Text>
             <View style={styles.pillRow}>
               <Pressable
                 accessibilityRole="button"
@@ -253,8 +261,8 @@ export function DailyMomentFlow({
               <View style={styles.goodInputBox}>
                 <Text style={styles.goodInputLabel}>{t.goodThingLabel}</Text>
                 <TextInput
-                  value={goodThingDraft}
-                  onChangeText={setGoodThingDraft}
+                  value={goodThing}
+                  onChangeText={onGoodThingChange}
                   placeholder={t.goodThingPlaceholder}
                   placeholderTextColor="#9c8d7a"
                   maxLength={140}
@@ -299,7 +307,7 @@ export function DailyMomentFlow({
 
       {stage === 0 && <PlushButton label={t.continueBtn} onPress={() => onStageChange(1)} tone={kind === 'evening' ? 'moss' : 'honey'} />}
       {stage === 1 && <PlushButton label={t.nextBtn} onPress={() => onStageChange(2)} tone={kind === 'evening' ? 'moss' : 'honey'} />}
-      {stage === 2 && <PlushButton label={t.finishMomentBtn} onPress={() => onComplete(kind === 'evening' ? goodThingDraft.trim() : undefined)} tone={kind === 'evening' ? 'moss' : 'honey'} />}
+      {stage === 2 && <PlushButton label={t.finishMomentBtn} onPress={() => onComplete(kind === 'evening' ? goodThing.trim() : undefined)} tone={kind === 'evening' ? 'moss' : 'honey'} />}
 
       {stage > 0 && (
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => onStageChange((stage - 1) as 0 | 1)}>
@@ -314,19 +322,19 @@ type SavedEntry = { id: string; reference: string; title?: string; verse: string
 
 export function SavedVersesView({
   savedIds,
-  goodThings,
+  journalEntries,
   lang,
   onToggleSave,
   onAddGoodThing,
-  onDeleteGoodThing,
+  onDeleteEntry,
   onBack,
 }: {
   savedIds: string[];
-  goodThings: GoodThingEntry[];
+  journalEntries: JournalEntry[];
   lang: Lang;
   onToggleSave: (id: string) => void;
   onAddGoodThing: (text: string) => void;
-  onDeleteGoodThing: (id: string) => void;
+  onDeleteEntry: (id: string) => void;
   onBack: () => void;
 }) {
   const t = strings[lang];
@@ -353,8 +361,8 @@ export function SavedVersesView({
   }
 
   return (
-    <View style={styles.savedWrap}>
-      <Text accessibilityRole="header" style={styles.savedHeading}>{tab === 'verses' ? t.savedLabel : t.savedTabGood}</Text>
+    <View style={[detailStyles.wrap, styles.savedWrap]}>
+      <Text accessibilityRole="header" style={detailStyles.heading}>{tab === 'verses' ? t.savedLabel : t.savedTabGood}</Text>
 
       <View style={styles.savedTabs} accessibilityRole="tablist">
         <Pressable
@@ -374,7 +382,7 @@ export function SavedVersesView({
           style={[styles.savedTabPill, tab === 'good' && styles.savedTabPillActive]}
         >
           <Text style={[styles.savedTabText, tab === 'good' && styles.savedTabTextActive]}>
-            {t.savedTabGood}{goodThings.length > 0 ? ` (${goodThings.length})` : ''}
+            {t.savedTabGood}{journalEntries.length > 0 ? ` (${journalEntries.length})` : ''}
           </Text>
         </Pressable>
       </View>
@@ -470,7 +478,7 @@ export function SavedVersesView({
             </Pressable>
           </View>
 
-          {goodThings.length === 0 ? (
+          {journalEntries.length === 0 ? (
             <View style={styles.card}>
               <View style={styles.cardBody}>
                 <Text style={styles.eyebrow}>{t.goodThingEmptyEyebrow}</Text>
@@ -479,15 +487,20 @@ export function SavedVersesView({
               </View>
             </View>
           ) : (
-            goodThings.map((entry) => (
+            journalEntries.map((entry) => (
               <View key={entry.id} style={styles.savedCard}>
                 <View style={styles.savedCardTop}>
-                  <Text style={styles.eyebrow}>{formatShortDate(entry.dateKey, lang)}</Text>
+                  <View style={styles.journalMeta}>
+                    <Text style={styles.eyebrow}>{formatShortDate(entry.dateKey, lang)}</Text>
+                    {entry.source?.type === 'mood' && (
+                      <Text style={styles.journalSource}>{t.moodTitle} · {t.moods[entry.source.mood]}</Text>
+                    )}
+                  </View>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={t.deleteEntryA11y}
                     hitSlop={10}
-                    onPress={() => onDeleteGoodThing(entry.id)}
+                    onPress={() => onDeleteEntry(entry.id)}
                     style={({ pressed }) => [styles.unsaveBtn, pressed && styles.timerButtonPressed]}
                   >
                     <Text style={styles.deleteX}>✕</Text>
@@ -656,17 +669,7 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 5,
   },
-  savedWrap: { width: '100%', gap: 12, paddingTop: 56, paddingBottom: 14 },
-  savedHeading: {
-    color: '#fff8e6',
-    fontFamily: fonts.semibold,
-    fontSize: 24,
-    lineHeight: 30,
-    textAlign: 'center',
-    textShadowColor: '#101914cc',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 6,
-  },
+  savedWrap: { paddingBottom: 14 },
   savedTabs: {
     flexDirection: 'row',
     backgroundColor: '#1019147a',
@@ -722,6 +725,8 @@ const styles = StyleSheet.create({
     boxShadow: '0px 10px 24px #0a141045',
   },
   savedCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  journalMeta: { flex: 1, alignItems: 'flex-start', gap: 2, marginRight: 8 },
+  journalSource: { color: '#6b5e50', fontFamily: fonts.medium, fontSize: 13, lineHeight: 18 },
   savedCardActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   copiedTiny: { color: '#8f4f15', fontFamily: fonts.semibold, fontSize: 12 },
   unsaveBtn: { padding: 4 },

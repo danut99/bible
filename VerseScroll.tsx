@@ -5,15 +5,25 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { strings, type Lang } from './i18n';
 import { fonts } from './Plush';
+import type { DiscoverPosition } from './readingProgress';
 import { formatShareMessage, shareText } from './share';
 import { categoryFilters, getFeedItems, type FeedCategory, type FeedItem, type ScrollBackdrop } from './verses';
 
 const backdrops: Record<ScrollBackdrop, ImageSourcePropType> = {
   dawn: require('./assets/onboarding/dawn.webp'),
+  trail: require('./assets/onboarding/trail.webp'),
+  homeMorning: require('./assets/onboarding/home-morning.webp'),
+  homeDay: require('./assets/onboarding/home-day.webp'),
+  homeNight: require('./assets/onboarding/home-night.webp'),
+  firstLight: require('./assets/onboarding/first-light.webp'),
+  darkShore: require('./assets/onboarding/creation-story-stage-dark-v1.png'),
+  shore: require('./assets/onboarding/shore.webp'),
+  storybookShore: require('./assets/onboarding/shore-storybook-v3.png'),
+  dryLand: require('./assets/onboarding/creation-land-v1.png'),
+  thirdDay: require('./assets/onboarding/creation-third-day-v1.png'),
+  plants: require('./assets/onboarding/creation-vegetation-v1.png'),
   sun: require('./assets/onboarding/creation-day-four-v1.png'),
   night: require('./assets/onboarding/creation-day-four-night-v1.png'),
-  shore: require('./assets/onboarding/shore.webp'),
-  plants: require('./assets/onboarding/creation-vegetation-v1.png'),
   creatures: require('./assets/onboarding/creation-day-five-v1.png'),
   people: require('./assets/onboarding/creation-day-six-v1.png'),
 };
@@ -21,19 +31,26 @@ const backdrops: Record<ScrollBackdrop, ImageSourcePropType> = {
 export function VerseScroll({
   savedIds,
   lang,
+  position,
+  onCategoryChange,
+  onCardChange,
   onToggleSave,
   onClose,
 }: {
   savedIds: string[];
   lang: Lang;
+  position: DiscoverPosition;
+  onCategoryChange: (category: FeedCategory) => void;
+  onCardChange: (category: FeedCategory, id: string) => void;
   onToggleSave: (id: string) => void;
   onClose: () => void;
 }) {
   const t = strings[lang];
-  const [category, setCategory] = useState<FeedCategory>('character');
-  const [activeIndex, setActiveIndex] = useState(0);
+  const { category, cards } = position;
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const listRef = useRef<FlatList<FeedItem>>(null);
+  const webScrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingWebIndex = useRef<number | null>(null);
   const { height, width } = useWindowDimensions();
   const { top, bottom } = useSafeAreaInsets();
 
@@ -51,25 +68,41 @@ export function VerseScroll({
     [category, lang]
   );
 
-  const safeIndex = activeIndex < items.length ? activeIndex : 0;
+  const safeIndex = Math.max(0, items.findIndex(item => item.id === cards[category]));
 
-  function selectCategory(next: FeedCategory) {
-    setCategory(next);
-    setActiveIndex(0);
-    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  useEffect(() => () => {
+    if (webScrollTimer.current !== null) clearTimeout(webScrollTimer.current);
+    pendingWebIndex.current = null;
+  }, [category, snapStep]);
+
+  function rememberIndex(index: number) {
+    const item = items[index];
+    if (item) onCardChange(category, item.id);
   }
 
   function goToIndex(nextIndex: number) {
     const clamped = Math.max(0, Math.min(items.length - 1, nextIndex));
-    setActiveIndex(clamped);
+    if (webScrollTimer.current !== null) clearTimeout(webScrollTimer.current);
+    pendingWebIndex.current = null;
+    rememberIndex(clamped);
     listRef.current?.scrollToOffset({ offset: clamped * snapStep, animated: true });
   }
 
   function handleScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
-    const idx = Math.round(e.nativeEvent.contentOffset.x / snapStep);
-    if (idx >= 0 && idx < items.length && idx !== activeIndex) {
-      setActiveIndex(idx);
-    }
+    const index = Math.round(e.nativeEvent.contentOffset.x / snapStep);
+    rememberIndex(index);
+  }
+
+  function handleWebScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    pendingWebIndex.current = Math.round(e.nativeEvent.contentOffset.x / snapStep);
+    if (webScrollTimer.current !== null) clearTimeout(webScrollTimer.current);
+    webScrollTimer.current = setTimeout(flushWebScroll, 120);
+  }
+
+  function flushWebScroll() {
+    if (pendingWebIndex.current === null) return;
+    rememberIndex(pendingWebIndex.current);
+    pendingWebIndex.current = null;
   }
 
   useEffect(() => {
@@ -90,7 +123,10 @@ export function VerseScroll({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t.backHome}
-            onPress={onClose}
+            onPress={() => {
+              flushWebScroll();
+              onClose();
+            }}
             hitSlop={10}
             style={({ pressed }) => [styles.closePill, pressed && styles.pressed]}
           >
@@ -105,7 +141,11 @@ export function VerseScroll({
               <Pressable
                 key={f.id}
                 accessibilityRole="button"
-                onPress={() => selectCategory(f.id)}
+                  aria-pressed={active}
+                  onPress={() => {
+                    flushWebScroll();
+                    onCategoryChange(f.id);
+                  }}
                 style={[styles.filterChip, active && styles.filterChipActive]}
               >
                 <Text style={[styles.filterText, active && styles.filterTextActive]}>{t.categories[f.id]}</Text>
@@ -117,6 +157,7 @@ export function VerseScroll({
 
       <View style={styles.carouselWrap}>
         <FlatList
+          key={category + '-' + snapStep}
           ref={listRef}
           data={items}
           horizontal
@@ -127,6 +168,9 @@ export function VerseScroll({
           decelerationRate="fast"
           onMomentumScrollEnd={handleScroll}
           onScrollEndDrag={handleScroll}
+          onScroll={Platform.OS === 'web' ? handleWebScroll : undefined}
+          scrollEventThrottle={32}
+          initialScrollIndex={safeIndex || undefined}
           contentContainerStyle={{ paddingHorizontal: sideInset, gap: cardGap }}
           getItemLayout={(_, i) => ({ length: snapStep, offset: snapStep * i, index: i })}
           renderItem={({ item }) => {
@@ -134,11 +178,11 @@ export function VerseScroll({
             const isVerse = item.category === 'verse';
             return (
               <View style={[styles.posterCard, { width: cardWidth, height: cardHeight }]}>
-                <Image source={backdrops[item.backdrop]} style={styles.posterImage} resizeMode="cover" fadeDuration={0} />
+                <Image source={backdrops[item.backdrop]} style={styles.posterImage} resizeMode="cover" fadeDuration={0} accessible={false} />
                 <LinearGradient
                   pointerEvents="none"
-                  colors={['#0b130f55', '#0b130f12', '#0b130fa8', '#0b130ff0', '#0b130ffa']}
-                  locations={[0, 0.22, 0.44, 0.68, 1]}
+                  colors={['#0b130f55', '#0b130f00', '#0b130f26', '#0b130fa0', '#0b130fd9']}
+                  locations={[0, 0.2, 0.48, 0.76, 1]}
                   style={StyleSheet.absoluteFill}
                 />
 
@@ -232,6 +276,7 @@ export function VerseScroll({
                 key={it.id}
                 accessibilityRole="button"
                 accessibilityLabel={`Card ${idx + 1}`}
+                aria-pressed={idx === safeIndex}
                 hitSlop={6}
                 onPress={() => goToIndex(idx)}
                 style={[styles.dot, idx === safeIndex && styles.dotActive]}

@@ -1,7 +1,9 @@
 import { eveningDevotionalsEn, middayDevotionalsEn, morningDevotionalsEn } from './daily.en';
+import { extraEveningRo, extraMiddayRo, extraMorningRo } from './daily.extra';
 import { strings, type Lang } from './i18n';
 
-export type MomentKind = 'morning' | 'midday' | 'evening';
+export const momentKinds = ['morning', 'midday', 'evening'] as const;
+export type MomentKind = (typeof momentKinds)[number];
 
 export type DailyDevotional = {
   id: string;
@@ -213,6 +215,10 @@ export const eveningDevotionals: DailyDevotional[] = [
   },
 ];
 
+morningDevotionals.push(...extraMorningRo);
+middayDevotionals.push(...extraMiddayRo);
+eveningDevotionals.push(...extraEveningRo);
+
 export const allDevotionals: DailyDevotional[] = [
   ...morningDevotionals,
   ...middayDevotionals,
@@ -255,9 +261,11 @@ export function getDailyDevotional(kind: MomentKind, lang: Lang = 'ro', date = n
   const list = lang === 'en'
     ? (kind === 'morning' ? morningDevotionalsEn : kind === 'midday' ? middayDevotionalsEn : eveningDevotionalsEn)
     : (kind === 'morning' ? morningDevotionals : kind === 'midday' ? middayDevotionals : eveningDevotionals);
-  const start = new Date(date.getFullYear(), 0, 0);
-  const dayOfYear = Math.floor((date.getTime() - start.getTime()) / 86_400_000);
-  return list[Math.abs(dayOfYear) % list.length];
+  // Use local calendar dates, measured in UTC, to avoid skipped days at DST and year boundaries.
+  const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const anchor = Date.UTC(2025, 11, 31);
+  const index = Math.floor((day - anchor) / 86_400_000);
+  return list[((index % list.length) + list.length) % list.length];
 }
 
 export function getWeekDays(lang: Lang = 'ro', date = new Date()) {

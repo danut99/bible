@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, Line, LinearGradient as SvgGradient, RadialGradient, Rect, Stop, Path } from 'react-native-svg';
-import { useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { AccessibilityInfo, Animated, AppState, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getShepherdSize, getStoryFigureSize, preloadSources, ShepherdScene, sceneInk, storyFigureLeft, type Scene } from './ShepherdScene';
 import { useFonts } from 'expo-font';
@@ -11,10 +11,12 @@ import { Baloo2_400Regular } from '@expo-google-fonts/baloo-2/400Regular';
 import { Baloo2_500Medium } from '@expo-google-fonts/baloo-2/500Medium';
 import { Baloo2_600SemiBold } from '@expo-google-fonts/baloo-2/600SemiBold';
 import { fonts, PlushButton } from './Plush';
-import { getCurrentPeriod, getDailyDevotional, getDateKey, type DailyLog, type MomentKind } from './daily';
-import { DailyMomentFlow, MomentTabs, SavedVersesView, WeekLights, type GoodThingEntry } from './DailyMoment';
+import { getCurrentPeriod, getDailyDevotional, getDateKey, momentKinds, type DailyLog, type MomentKind } from './daily';
+import { DailyMomentFlow, MomentTabs, SavedVersesView, WeekLights, type JournalEntry } from './DailyMoment';
+import { MoodEntry, MoodSupport } from './MoodSupport';
 import { detectDeviceLang, strings, type Lang } from './i18n';
-import { defaultSettings, syncReminders, type ReminderSettings } from './notifications';
+import { defaultSettings, listenToMomentReminders, syncReminders, type ReminderSettings } from './notifications';
+import { emptyReadingProgress, readReadingProgress, type DiscoverPosition, type MomentProgress, type MomentStage, type ReadingProgress } from './readingProgress';
 import { SettingsView } from './SettingsView';
 import { VerseScroll } from './VerseScroll';
 import { getChapters, storyOrder, type Chapter, type Step, type StoryStep } from './story';
@@ -25,6 +27,7 @@ const savedVersesKey = 'tova.saved-verses.v1';
 const goodThingsKey = 'tova.good-things.v1';
 const settingsKey = 'tova.settings.v1';
 const langKey = 'tova.lang.v1';
+const readingProgressKey = 'tova.reading-progress.v1';
 const useNativeDriver = Platform.OS !== 'web';
 const chapterPadding = 25;
 const cream = '#fcf2d9';
@@ -35,25 +38,52 @@ function Opening() {
   const [lang, setLang] = useState<Lang>(detectDeviceLang);
   const [dailyLog, setDailyLog] = useState<DailyLog>({});
   const [savedVerses, setSavedVerses] = useState<string[]>([]);
-  const [goodThings, setGoodThings] = useState<GoodThingEntry[]>([]);
+  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
+  const storedJournal = useRef<JournalEntry[]>([]);
+  const journalWrite = useRef<Promise<void>>(Promise.resolve());
   const [settings, setSettings] = useState<ReminderSettings>(defaultSettings);
   const [reminderStatus, setReminderStatus] = useState<string | null>(null);
-  const [momentStage, setMomentStage] = useState<0 | 1 | 2>(0);
+  const [readingProgress, setReadingProgress] = useState(emptyReadingProgress);
+  const storedReadingProgress = useRef(emptyReadingProgress);
+  const readingProgressWrite = useRef<Promise<void>>(Promise.resolve());
+  const [momentDate, setMomentDate] = useState(() => new Date());
+  const [reminderMoment, setReminderMoment] = useState<MomentKind | null>(null);
   const [periodOverride, setPeriodOverride] = useState<MomentKind | null>(null);
+  const [clock, setClock] = useState(() => new Date());
   const [ready, setReady] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [dockHeight, setDockHeight] = useState(0);
   const opacity = useRef(new Animated.Value(1)).current;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const transitioning = useRef(false);
+  const transitionId = useRef(0);
   const { height, width } = useWindowDimensions();
   const { top, bottom } = useSafeAreaInsets();
   const compactWidth = width < 360;
   const compactHeight = height < 700;
   const compact = compactWidth || compactHeight;
-  const artworkHeight = Math.max(height, step === 'home' ? 600 : step === 'morning' || step === 'midday' || step === 'evening' ? 620 : 580);
+  const isDetailScreen = isDetailStep(step);
+  const artworkHeight = Math.max(height, step === 'home' || isDetailScreen ? 600 : step === 'morning' || step === 'midday' || step === 'evening' ? 620 : 580);
   const figureBottom = step === 'home' ? (compactHeight ? 186 : 192) + bottom : step === 'morning' || step === 'midday' || step === 'evening' ? 370 + bottom : 104 + bottom;
   const dialogueTop = Math.max(top + 58, artworkHeight - figureBottom - getShepherdSize(width, artworkHeight) - 60);
+
+  useEffect(() => {
+    const refreshClock = () => setClock(new Date());
+    const timer = setInterval(refreshClock, 60_000);
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') refreshClock();
+    });
+    return () => { clearInterval(timer); subscription.remove(); };
+  }, []);
+
+  useEffect(() => listenToMomentReminders(setReminderMoment), []);
+
+  const openReminder = useEffectEvent((kind: MomentKind) => openMoment(kind, true));
+  useEffect(() => {
+    if (!ready || !reminderMoment) return;
+    openReminder(reminderMoment);
+    setReminderMoment(null);
+  }, [ready, reminderMoment]);
 
   // Preload scene and character artwork in the background so transitions feel instant on mobile.
   useEffect(() => {
@@ -80,8 +110,11 @@ function Opening() {
       AsyncStorage.getItem(settingsKey),
       AsyncStorage.getItem(langKey),
       AsyncStorage.getItem(goodThingsKey),
-    ]).then(([onboarded, rawLog, rawSaved, rawSettings, rawLang, rawGood]) => {
+      AsyncStorage.getItem(readingProgressKey).catch(() => null),
+    ]).then(([onboarded, rawLog, rawSaved, rawSettings, rawLang, rawGood, rawReading]) => {
       if (!active) return;
+      storedReadingProgress.current = readReadingProgress(rawReading);
+      setReadingProgress(storedReadingProgress.current);
       if (onboarded === 'yes') setStep('home');
       if (rawLang === 'ro' || rawLang === 'en') setLang(rawLang);
       if (rawLog) {
@@ -109,7 +142,10 @@ function Opening() {
       if (rawGood) {
         try {
           const parsed = JSON.parse(rawGood);
-          if (Array.isArray(parsed)) setGoodThings(parsed as GoodThingEntry[]);
+          if (Array.isArray(parsed)) {
+            storedJournal.current = parsed as JournalEntry[];
+            setJournalEntries(storedJournal.current);
+          }
         } catch {
           // ignore malformed good things list
         }
@@ -127,25 +163,38 @@ function Opening() {
     };
   }, []);
 
-  function goTo(next: Step) {
-    if (transitioning.current) return;
-    // Within the story the scenes crossfade on their own, so the screen does not need to dip to black.
-    if (reduceMotion || (isStoryFlow(step) && isStoryFlow(next))) {
+  function goTo(next: Step, instant = false) {
+    if (transitioning.current && !instant) return;
+    const id = ++transitionId.current;
+    if (instant) {
+      opacity.stopAnimation();
+      opacity.setValue(1);
+      transitioning.current = false;
+      scroll.current?.scrollTo({ y: 0, animated: false });
+      setStep(next);
+      return;
+    }
+    const sameHomeBackdrop = (step === 'home' && isDetailStep(next)) || (isDetailScreen && next === 'home');
+    if (reduceMotion || sameHomeBackdrop || (isStoryFlow(step) && isStoryFlow(next))) {
       scroll.current?.scrollTo({ y: 0, animated: false });
       setStep(next);
       // A short lock keeps a quick double tap from skipping a scene.
       transitioning.current = true;
-      setTimeout(() => { transitioning.current = false; }, reduceMotion ? 150 : 600);
+      setTimeout(() => {
+        if (transitionId.current === id) transitioning.current = false;
+      }, reduceMotion || sameHomeBackdrop ? 150 : 600);
       return;
     }
     transitioning.current = true;
     Animated.timing(opacity, { toValue: 0, duration: 250, easing: Easing.in(Easing.quad), useNativeDriver }).start(({ finished }) => {
+      if (transitionId.current !== id) return;
       if (!finished) { transitioning.current = false; return; }
       scroll.current?.scrollTo({ y: 0, animated: false });
       setStep(next);
       requestAnimationFrame(() => {
+        if (transitionId.current !== id) return;
         Animated.timing(opacity, { toValue: 1, duration: 550, easing: Easing.out(Easing.cubic), useNativeDriver }).start(() => {
-          transitioning.current = false;
+          if (transitionId.current === id) transitioning.current = false;
         });
       });
     });
@@ -181,11 +230,52 @@ function Opening() {
   function resetProgress() {
     setDailyLog({});
     AsyncStorage.removeItem(dailyLogKey).catch(() => undefined);
+    saveReadingProgress({ ...storedReadingProgress.current, moments: {} });
   }
 
-  function openMoment(kind: MomentKind) {
-    setMomentStage(0);
-    goTo(kind);
+  function openMoment(kind: MomentKind, instant = false) {
+    if (transitioning.current && !instant) return;
+    const now = new Date();
+    setClock(now);
+    setMomentDate(now);
+    goTo(kind, instant);
+  }
+
+  function saveReadingProgress(next: ReadingProgress) {
+    storedReadingProgress.current = next;
+    setReadingProgress(next);
+    readingProgressWrite.current = readingProgressWrite.current
+      .then(() => AsyncStorage.setItem(readingProgressKey, JSON.stringify(next)))
+      .catch(() => undefined);
+  }
+
+  function updateMomentProgress(update: Partial<Pick<MomentProgress, 'stage' | 'goodThing'>>) {
+    if (!momentKind) return;
+    const current = storedReadingProgress.current;
+    const saved = current.moments[momentKind];
+    const previous = saved?.dateKey === momentDateKey ? saved : undefined;
+    const next: MomentProgress = { dateKey: momentDateKey, stage: 0, ...previous, ...update };
+    if (previous?.stage === next.stage && previous.goodThing === next.goodThing) return;
+    saveReadingProgress({ ...current, moments: { ...current.moments, [momentKind]: next } });
+  }
+
+  function changeMomentStage(stage: MomentStage) {
+    updateMomentProgress({ stage });
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }
+
+  function selectDiscoverCategory(category: DiscoverPosition['category']) {
+    const current = storedReadingProgress.current;
+    if (current.discover.category !== category) {
+      saveReadingProgress({ ...current, discover: { ...current.discover, category } });
+    }
+  }
+
+  function rememberDiscoverCard(category: DiscoverPosition['category'], id: string) {
+    const current = storedReadingProgress.current;
+    if (current.discover.cards[category] !== id) {
+      saveReadingProgress({ ...current, discover: { ...current.discover, cards: { ...current.discover.cards, [category]: id } } });
+    }
   }
 
   function toggleSavedVerse(id: string) {
@@ -196,52 +286,77 @@ function Opening() {
     });
   }
 
-  function addGoodThing(text: string) {
+  function updateJournal(update: (entries: JournalEntry[]) => JournalEntry[]) {
+    const write = journalWrite.current.then(async () => {
+      const next = update(storedJournal.current);
+      await AsyncStorage.setItem(goodThingsKey, JSON.stringify(next));
+      storedJournal.current = next;
+      setJournalEntries(next);
+    });
+    journalWrite.current = write.catch(() => undefined);
+    return write;
+  }
+
+  async function addJournalEntry(text: string, source?: JournalEntry['source']) {
     const trimmed = text.trim();
     if (!trimmed) return;
-    const today = getDateKey();
-    setGoodThings((prev) => {
-      const entry: GoodThingEntry = { id: `${today}-${Date.now()}`, dateKey: today, text: trimmed };
-      const next = [entry, ...prev];
-      AsyncStorage.setItem(goodThingsKey, JSON.stringify(next)).catch(() => undefined);
-      return next;
+    const now = new Date();
+    const dateKey = getDateKey(now);
+    const id = `${now.getTime()}-${Math.random().toString(36).slice(2)}`;
+    const entry: JournalEntry = { id, dateKey, text: trimmed, source };
+    if (source?.type === 'mood') setClock(now);
+    await updateJournal(entries => {
+      const savedNote = source?.type === 'mood' && entries.find(item =>
+        item.dateKey === dateKey && item.source?.type === 'mood' && item.source.mood === source.mood
+      );
+      return savedNote
+        ? entries.map(item => item.id === savedNote.id ? { ...item, text: trimmed } : item)
+        : [entry, ...entries];
     });
   }
 
-  function deleteGoodThing(id: string) {
-    setGoodThings((prev) => {
-      const next = prev.filter((item) => item.id !== id);
-      AsyncStorage.setItem(goodThingsKey, JSON.stringify(next)).catch(() => undefined);
-      return next;
-    });
+  function deleteJournalEntry(id: string) {
+    updateJournal(entries => entries.filter(item => item.id !== id)).catch(() => undefined);
   }
 
   function completeMoment(kind: MomentKind, goodThing?: string) {
-    const today = getDateKey();
+    if (transitioning.current) return;
+    const today = momentDateKey;
     const updated: DailyLog = {
       ...dailyLog,
       [today]: { ...dailyLog[today], [kind]: true },
     };
     setDailyLog(updated);
     AsyncStorage.setItem(dailyLogKey, JSON.stringify(updated)).catch(() => undefined);
+    const progress = storedReadingProgress.current;
+    if (progress.moments[kind]?.dateKey === today) {
+      const moments = { ...progress.moments };
+      delete moments[kind];
+      saveReadingProgress({ ...progress, moments });
+    }
     if (goodThing) {
-      addGoodThing(goodThing);
+      addJournalEntry(goodThing).catch(() => undefined);
     }
     goTo('home');
   }
 
-  const todayKey = getDateKey();
+  const todayKey = getDateKey(clock);
   const todayEntry = dailyLog[todayKey];
-  const currentPeriod = periodOverride ?? getCurrentPeriod();
+  const currentPeriod = periodOverride ?? getCurrentPeriod(clock);
   const greetingText = currentPeriod === 'morning' ? t.goodMorning : currentPeriod === 'midday' ? t.goodAfternoon : t.goodEvening;
   const periodShortLabel = t.periodShort[currentPeriod];
   function cyclePeriod() {
-    const order: MomentKind[] = ['morning', 'midday', 'evening'];
-    const next = order[(order.indexOf(currentPeriod) + 1) % order.length];
+    const next = momentKinds[(momentKinds.indexOf(currentPeriod) + 1) % momentKinds.length];
     setPeriodOverride(next);
   }
   const momentKind: MomentKind | null = step === 'morning' || step === 'midday' || step === 'evening' ? step : null;
-  const activeDevotional = momentKind ? getDailyDevotional(momentKind, lang) : null;
+  const momentDateKey = getDateKey(momentDate);
+  const savedMoment = momentKind ? readingProgress.moments[momentKind] : undefined;
+  const activeMomentProgress = savedMoment?.dateKey === momentDateKey ? savedMoment : undefined;
+  const momentStage = activeMomentProgress?.stage ?? 0;
+  const activeDevotional = momentKind ? getDailyDevotional(momentKind, lang, momentDate) : null;
+  const resumeCurrent = readingProgress.moments[currentPeriod]?.dateKey === todayKey;
+  const resumeOther = [...momentKinds].reverse().find(kind => kind !== currentPeriod && readingProgress.moments[kind]?.dateKey === todayKey);
   const storyIndex = storyOrder.indexOf(step as StoryStep);
   const activeChapters = getChapters(lang);
   const chapter = storyIndex >= 0 ? activeChapters[step as StoryStep] : null;
@@ -259,8 +374,8 @@ function Opening() {
     : Math.max(28, storyFigureLeft + storySize * 0.84 - chapterPadding);
   const scene: Scene = chapter?.scene ?? (
     step === 'meeting' ? 'greet'
-      : step === 'home' ? (currentPeriod === 'evening' ? 'homeEvening' : currentPeriod === 'midday' ? 'homeMidday' : 'home')
-      : step === 'saved' || step === 'settings' ? 'saved'
+      : step === 'home' ? 'home'
+      : isDetailScreen ? 'detail'
       : step === 'morning' ? 'moment'
       : step === 'midday' ? 'middayMoment'
       : step === 'evening' ? 'eveningMoment'
@@ -281,6 +396,9 @@ function Opening() {
           <VerseScroll
             savedIds={savedVerses}
             lang={lang}
+            position={readingProgress.discover}
+            onCategoryChange={selectDiscoverCategory}
+            onCardChange={rememberDiscoverCard}
             onToggleSave={toggleSavedVerse}
             onClose={() => goTo('home')}
           />
@@ -288,9 +406,9 @@ function Opening() {
       )}
       {ready && step !== 'scroll' && (
         <ScrollView ref={scroll} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <Animated.View style={[styles.frame, (step === 'settings' || step === 'saved') && styles.frameTop, { minHeight: artworkHeight, opacity }]}>
-            <View style={styles.sceneBackground}>
-              <ShepherdScene scene={scene} height={artworkHeight} figureBottom={figureBottom} storyFigureBottom={groundedStoryBottom} reduceMotion={reduceMotion} />
+          <Animated.View style={[styles.frame, isDetailScreen && styles.frameTop, { minHeight: artworkHeight, opacity }]}>
+            <View style={[styles.sceneBackground, isDetailScreen && { bottom: undefined, height: artworkHeight }]}>
+              <ShepherdScene scene={scene} period={currentPeriod} height={artworkHeight} figureBottom={figureBottom} storyFigureBottom={groundedStoryBottom} reduceMotion={reduceMotion} />
             </View>
             <View style={[styles.header, compactWidth && styles.headerCompact, { top: Math.max(12, top + 6) }]} pointerEvents="box-none">
               <View style={styles.headerRow} pointerEvents="box-none">
@@ -341,7 +459,7 @@ function Opening() {
                     </Pressable>
                   </View>
                 )}
-                {(momentKind || step === 'saved' || step === 'settings') && (
+                {(momentKind || isDetailScreen) && (
                   <Pressable onPress={() => goTo('home')} accessibilityRole="button" accessibilityLabel={t.backHome} hitSlop={10} style={({ pressed }) => [styles.headerBack, pressed && styles.pressed]}>
                     <Text style={styles.headerBackText}>{t.close}</Text>
                   </Pressable>
@@ -355,7 +473,7 @@ function Opening() {
                 </View>
               )}
               {momentKind && (
-                <MomentTabs stage={momentStage} lang={lang} onStageChange={setMomentStage} />
+                <MomentTabs stage={momentStage} labels={t.stageTabs} onStageChange={changeMomentStage} />
               )}
             </View>
 
@@ -366,6 +484,7 @@ function Opening() {
                   {todayEntry?.[currentPeriod] ? t.homeDoneSub : t.homeIdleSub}
                 </Text>
                 <WeekLights log={dailyLog} lang={lang} />
+                <MoodEntry label={t.moodTitle} onPress={() => goTo('mood')} />
               </View>
             )}
 
@@ -391,7 +510,10 @@ function Opening() {
               </View>
             )}
 
-            <View style={[styles.chapter, compactWidth && styles.chapterCompact, { paddingBottom: Math.max(16, bottom + 10) }]} onLayout={(event) => setDockHeight(event.nativeEvent.layout.height)}>
+            <View style={[styles.chapter, compactWidth && styles.chapterCompact,
+              isDetailScreen && { paddingTop: Math.max(76, top + 70) },
+              { paddingBottom: Math.max(16, bottom + 10) },
+            ]} onLayout={(event) => setDockHeight(event.nativeEvent.layout.height)}>
               {chapter && (
                 <Reveal key="story" reduceMotion={reduceMotion} style={styles.content}>
                   <Action label={chapter.action} onPress={() => nextStep ? goTo(nextStep) : finishStory()} />
@@ -407,10 +529,10 @@ function Opening() {
               {step === 'home' && (
                 <View style={styles.homeActions}>
                   <HomeAction
-                    label={periodButtonLabel}
+                    label={resumeCurrent ? t.resumeMoment : periodButtonLabel}
                     onPress={() => openMoment(currentPeriod)}
                     evening={currentPeriod === 'evening'}
-                    done={Boolean(todayEntry?.[currentPeriod])}
+                    done={!resumeCurrent && Boolean(todayEntry?.[currentPeriod])}
                     compact={compact}
                   />
                   <Pressable
@@ -431,21 +553,31 @@ function Opening() {
                     </View>
                     <Text style={styles.discoverArrow}>›</Text>
                   </Pressable>
-                  <Pressable onPress={() => goTo('meeting')} accessibilityRole="button" hitSlop={8}>
-                    <Text style={styles.homeLink}>{t.replayStory}</Text>
-                  </Pressable>
+                  <View style={styles.homeLinks}>
+                    {resumeOther && (
+                      <Pressable onPress={() => openMoment(resumeOther)} accessibilityRole="button" hitSlop={8}>
+                        <Text style={styles.homeLink}>{t.resumeMoment} · {t.periodShort[resumeOther]}</Text>
+                      </Pressable>
+                    )}
+                    <Pressable onPress={() => goTo('meeting')} accessibilityRole="button" hitSlop={8}>
+                      <Text style={styles.homeLink}>{t.replayStory}</Text>
+                    </Pressable>
+                  </View>
                 </View>
               )}
 
               {momentKind && activeDevotional && (
                 <DailyMomentFlow
+                  key={momentDateKey + '-' + momentKind}
                   kind={momentKind}
                   lang={lang}
                   devotional={activeDevotional}
                   stage={momentStage}
                   saved={savedVerses.includes(activeDevotional.id)}
+                  goodThing={activeMomentProgress?.goodThing ?? ''}
+                  onGoodThingChange={(goodThing) => updateMomentProgress({ goodThing })}
                   onToggleSave={() => toggleSavedVerse(activeDevotional.id)}
-                  onStageChange={setMomentStage}
+                  onStageChange={changeMomentStage}
                   onComplete={(goodThing) => completeMoment(momentKind, goodThing)}
                 />
               )}
@@ -453,13 +585,18 @@ function Opening() {
               {step === 'saved' && (
                 <SavedVersesView
                   savedIds={savedVerses}
-                  goodThings={goodThings}
+                  journalEntries={journalEntries}
                   lang={lang}
                   onToggleSave={toggleSavedVerse}
-                  onAddGoodThing={addGoodThing}
-                  onDeleteGoodThing={deleteGoodThing}
+                  onAddGoodThing={(text) => { addJournalEntry(text).catch(() => undefined); }}
+                  onDeleteEntry={deleteJournalEntry}
                   onBack={() => goTo('home')}
                 />
+              )}
+
+              {step === 'mood' && (
+                <MoodSupport lang={lang} dateKey={todayKey} journalEntries={journalEntries}
+                  onSaveNote={(text, mood) => addJournalEntry(text, { type: 'mood', mood })} />
               )}
 
               {step === 'settings' && (
@@ -479,6 +616,10 @@ function Opening() {
       )}
     </SafeAreaView>
   );
+}
+
+function isDetailStep(step: Step) {
+  return step === 'saved' || step === 'settings' || step === 'mood';
 }
 
 function isStoryFlow(step: Step) {
@@ -811,6 +952,7 @@ const styles = StyleSheet.create({
     textShadowColor: '#1b2926ed', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 7 },
   homeDescriptionCompact: { fontSize: 14.5, lineHeight: 20 },
   homeActions: { alignItems: 'center', gap: 3, paddingVertical: 5 },
+  homeLinks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 16 },
   homeButtonText: { color: '#4b3215', fontFamily: fonts.semibold, fontSize: 17, textAlign: 'center',
     paddingLeft: 56, paddingRight: 20, paddingVertical: 17 },
   homeButtonTextCompact: { fontSize: 15.5, paddingLeft: 46, paddingRight: 16, paddingVertical: 12 },

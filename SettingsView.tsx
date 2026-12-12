@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-nativ
 import { strings, type Lang } from './i18n';
 import { formatHour, type ReminderSettings } from './notifications';
 import { fonts, PlushButton } from './Plush';
+import { detailStyles } from './detailStyles';
 
 function adjustTime(hour: number, minute: number, deltaMinutes: number, minHour: number, maxHour: number) {
   const total = hour * 60 + minute + deltaMinutes;
@@ -179,35 +180,7 @@ export function SettingsView({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { width: '100%', gap: 10, paddingTop: 52, paddingBottom: 8 },
-  heading: {
-    color: '#fff8e6',
-    fontFamily: fonts.semibold,
-    fontSize: 23,
-    lineHeight: 28,
-    textAlign: 'center',
-    textShadowColor: '#101914cc',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 6,
-  },
-  card: {
-    width: '100%',
-    backgroundColor: '#fcf6ea',
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: '#ffffffc4',
-    boxShadow: '0px 10px 24px #0a141045',
-  },
-  eyebrow: {
-    color: '#9c7844',
-    fontFamily: fonts.semibold,
-    fontSize: 11.5,
-    letterSpacing: 1.3,
-  },
+const settingsStyles = StyleSheet.create({
   langRow: { flexDirection: 'row', gap: 10 },
   langBtn: {
     flex: 1,
@@ -243,12 +216,8 @@ const styles = StyleSheet.create({
   },
   stepBtnText: { color: '#3b2610', fontFamily: fonts.semibold, fontSize: 18, lineHeight: 20 },
   timeValue: { color: '#2b221a', fontFamily: fonts.semibold, fontSize: 16, minWidth: 48, textAlign: 'center' },
-  divider: { height: 1, backgroundColor: '#e8dcc4' },
   note: { color: '#7b6e60', fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18 },
-  actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
-  actionRowText: { color: '#2b221a', fontFamily: fonts.medium, fontSize: 15.5 },
   dangerText: { color: '#9a4326', fontFamily: fonts.medium, fontSize: 15.5 },
-  actionRowArrow: { color: '#9c7844', fontFamily: fonts.semibold, fontSize: 22, lineHeight: 24 },
   confirmBox: { gap: 10, paddingVertical: 4 },
   confirmLabel: { color: '#2b221a', fontFamily: fonts.medium, fontSize: 14.5 },
   confirmButtons: { flexDirection: 'row', gap: 10 },
@@ -257,5 +226,6 @@ const styles = StyleSheet.create({
   confirmPill: { flex: 1, paddingVertical: 9, borderRadius: 16, backgroundColor: '#a8492a', alignItems: 'center' },
   confirmPillText: { color: '#fff8eb', fontFamily: fonts.semibold, fontSize: 14 },
   footer: { color: '#fcf2d980', fontFamily: fonts.regular, fontSize: 12.5, textAlign: 'center', marginTop: 2 },
-  pressed: { opacity: 0.72 },
 });
+
+const styles = { ...detailStyles, ...settingsStyles };

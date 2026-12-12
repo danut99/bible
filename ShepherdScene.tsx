@@ -2,14 +2,20 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, Pressable, StyleSheet, useWindowDimensions, View, type ImageResizeMode, type ImageSourcePropType } from 'react-native';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
+import type { MomentKind } from './daily';
 import { ShepherdPuppet, ShepherdShadow } from './ShepherdPuppet';
 
-export type Scene = 'firstLight' | 'shore' | 'plants' | 'sun' | 'night' | 'creatures' | 'people' | 'rest' | 'greet' | 'listen' | 'moment' | 'middayMoment' | 'eveningMoment' | 'home' | 'homeMidday' | 'homeEvening' | 'saved';
+export type Scene = 'firstLight' | 'shore' | 'plants' | 'sun' | 'night' | 'creatures' | 'people' | 'rest' | 'greet' | 'listen' | 'moment' | 'middayMoment' | 'eveningMoment' | 'home' | 'detail';
 
 export const sceneInk = '#111a15';
 const useNativeDriver = Platform.OS !== 'web';
 
 const homeBackdrop = require('./assets/onboarding/dawn.webp');
+const periodBackdrops: Record<MomentKind, ImageSourcePropType> = {
+  morning: require('./assets/onboarding/home-morning.webp'),
+  midday: require('./assets/onboarding/home-day.webp'),
+  evening: require('./assets/onboarding/home-night.webp'),
+};
 const homeShepherd = require('./assets/onboarding/shepherd-home-v1.png');
 const firstLight = require('./assets/onboarding/creation-story-stage-dark-v1.png');
 const seaShepherd = require('./assets/onboarding/shepherd-sea-facing-v1.png');
@@ -25,6 +31,7 @@ const storyBackgrounds = { firstLight, shore: thirdDay, plants, sun, night, crea
 
 export const preloadSources: ImageSourcePropType[] = [
   homeBackdrop,
+  ...Object.values(periodBackdrops),
   homeShepherd,
   firstLight,
   seaShepherd,
@@ -124,14 +131,15 @@ function handWave(wave: Animated.Value) {
   return Animated.sequence([move(wave, 1, 200), move(wave, 0.13, 205), move(wave, 0.87, 190), move(wave, 0, 245)]);
 }
 
-export function ShepherdScene({ scene, height, figureBottom, storyFigureBottom, reduceMotion }: {
-  scene: Scene; height: number; figureBottom: number; storyFigureBottom: number; reduceMotion: boolean;
+export function ShepherdScene({ scene, period, height, figureBottom, storyFigureBottom, reduceMotion }: {
+  scene: Scene; period: MomentKind; height: number; figureBottom: number; storyFigureBottom: number; reduceMotion: boolean;
 }) {
   const hasShepherd = scene === 'greet' || scene === 'listen';
   const listening = scene === 'listen';
-  const isHome = scene === 'home' || scene === 'homeMidday' || scene === 'homeEvening';
+  const isHome = scene === 'home';
+  const isDetail = scene === 'detail';
   const isMoment = scene === 'moment' || scene === 'middayMoment' || scene === 'eveningMoment';
-  const storyScene = scene !== 'greet' && scene !== 'listen' && !isHome && scene !== 'saved';
+  const storyScene = scene !== 'greet' && scene !== 'listen' && !isHome && !isDetail;
   const { width } = useWindowDimensions();
   const figureSize = getShepherdSize(width, height);
   const frameWidth = Math.min(width, 512);
@@ -285,16 +293,13 @@ export function ShepherdScene({ scene, height, figureBottom, storyFigureBottom, 
     </Animated.View>
   );
 
-  const backdropSource = scene === 'eveningMoment' || scene === 'homeEvening'
-    ? night
-    : scene === 'home' || scene === 'moment'
-      ? sun
-      : scene === 'middayMoment' || scene === 'homeMidday' || scene === 'saved'
-        ? homeBackdrop
-        : scene !== 'greet' && scene !== 'listen'
-          ? storyBackgrounds[scene]
-          : shore;
-  const homeSource = scene === 'home' ? seaShepherd : scene === 'homeEvening' ? facingShepherd : homeShepherd;
+  const backdropSource = isHome || isDetail ? periodBackdrops[period]
+    : scene === 'eveningMoment' ? periodBackdrops.evening
+    : scene === 'moment' ? periodBackdrops.morning
+    : scene === 'middayMoment' ? periodBackdrops.midday
+    : scene === 'greet' || scene === 'listen' ? shore
+    : storyBackgrounds[scene];
+  const homeSource = period === 'morning' ? seaShepherd : period === 'evening' ? facingShepherd : homeShepherd;
 
   return (
     <View style={[styles.scene, { minHeight: height }]}>
@@ -303,10 +308,10 @@ export function ShepherdScene({ scene, height, figureBottom, storyFigureBottom, 
         pointerEvents="none"
         colors={isHome
           ? ['#101914d9', '#10191470', '#10191408', '#111a1569']
-          : isMoment || scene === 'saved'
+          : isMoment || isDetail
             ? ['#101914b8', '#10191440', '#111a15b8', '#111a15f0']
             : ['#101914cf', '#10191416', '#10191408', '#111a1569']}
-        locations={isMoment || scene === 'saved' ? [0, 0.34, 0.64, 1] : [0, 0.26, 0.65, 1]}
+        locations={isMoment || isDetail ? [0, 0.34, 0.64, 1] : [0, 0.26, 0.65, 1]}
         style={StyleSheet.absoluteFill}
       />
       {isHome && (

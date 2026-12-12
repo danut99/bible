@@ -1,4 +1,5 @@
 import type { DailyDevotional } from './daily';
+import { extraEveningEn, extraMiddayEn, extraMorningEn } from './daily.extra';
 
 export const morningDevotionalsEn: DailyDevotional[] = [
   {
@@ -197,3 +198,7 @@ export const eveningDevotionalsEn: DailyDevotional[] = [
     prayer: 'Lord, I entrust tomorrow into Your hands. Help me fall asleep with a peaceful heart. Amen.',
   },
 ];
+
+morningDevotionalsEn.push(...extraMorningEn);
+middayDevotionalsEn.push(...extraMiddayEn);
+eveningDevotionalsEn.push(...extraEveningEn);

@@ -3,7 +3,10 @@ import { feedItemsEn } from './verses.en';
 
 export type FeedCategory = 'character' | 'miracle' | 'parable' | 'verse';
 
-export type ScrollBackdrop = 'dawn' | 'sun' | 'night' | 'shore' | 'plants' | 'creatures' | 'people';
+export type ScrollBackdrop =
+  | 'dawn' | 'trail' | 'homeMorning' | 'homeDay' | 'homeNight'
+  | 'firstLight' | 'darkShore' | 'shore' | 'storybookShore' | 'dryLand' | 'thirdDay'
+  | 'plants' | 'sun' | 'night' | 'creatures' | 'people';
 
 export type FeedItem = {
   id: string;
@@ -33,7 +36,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Geneza 6:8–9 · 9:13',
     body: 'Într-o lume plină de zgomot și răutate, Noe a ales să rămână un om drept și să asculte de Dumnezeu. A construit o arcă uriașă pe uscat, chiar când nimeni nu înțelegea de ce o face. La finalul potopului, curcubeul de pe cer i-a rămas semn al credincioșiei lui Dumnezeu.',
     thought: 'Merită să faci ce e bine, chiar și atunci când ești singurul care o face.',
-    backdrop: 'shore',
+    backdrop: 'dryLand',
   },
   {
     id: 'c2',
@@ -53,7 +56,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Geneza 37 · 50:20',
     body: 'Trădat chiar de frații lui și vândut departe de casă, Iosif a trecut prin nedreptate și închisoare fără să își piardă credința. Ani mai târziu, când a ajuns să conducă Egiptul, și-a salvat și și-a iertat familia, spunând că Dumnezeu a întors răul în bine.',
     thought: 'Dumnezeu poate scrie un capitol bun chiar și după o poveste grea.',
-    backdrop: 'sun',
+    backdrop: 'homeDay',
   },
   {
     id: 'c4',
@@ -63,7 +66,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Exodul 3:10–12 · 14:21',
     body: 'Moise credea că nu e potrivit și că nu știe să vorbească bine, dar Dumnezeu i-a răspuns simplu: „Eu voi fi cu tine”. A condus un întreg popor din robie spre libertate, prin Marea Roșie și prin pustie, primind pe munte cele Zece Porunci.',
     thought: 'Când simți că nu ești suficient, puterea nu vine doar de la tine.',
-    backdrop: 'shore',
+    backdrop: 'thirdDay',
   },
   {
     id: 'c5',
@@ -83,7 +86,7 @@ export const feedItems: FeedItem[] = [
     reference: '1 Samuel 16:7 · Psalmul 23',
     body: 'Cel mai mic dintre frați, obișnuit să aibă grijă de oi pe dealuri, David a ajuns regele lui Israel. Nu a fost un om fără greșeli, dar a avut mereu o inimă sinceră înaintea lui Dumnezeu și ne-a lăsat cele mai frumoase rugăciuni și cântări din cartea Psalmilor.',
     thought: 'Oamenii privesc la exterior, dar Dumnezeu privește direct la inimă.',
-    backdrop: 'dawn',
+    backdrop: 'trail',
   },
   {
     id: 'c7',
@@ -93,7 +96,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Daniel 6:10–22',
     body: 'Departe de țara lui, Daniel a rămas un om cinstit și s-a rugat zilnic cu fereastra deschisă, chiar și când legea i-a interzis acest lucru. Aruncat în groapa cu lei, a fost păzit în mod minunat, arătând că fidelitatea din lucrurile mici dă curaj în cele mari.',
     thought: 'Obiceiul tău liniștit de fiecare zi îți dă putere când vin vremuri grele.',
-    backdrop: 'night',
+    backdrop: 'homeNight',
   },
   {
     id: 'c8',
@@ -103,7 +106,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Luca 1:28–38',
     body: 'O tânără simplă din Nazaret a primit cea mai neașteptată veste din istorie: avea să fie mama lui Isus. Deși nu înțelegea tot ce avea să urmeze, a răspuns cu liniște și încredere: „Fie-mi după cuvântul Tău”.',
     thought: 'Dumnezeu alege adesea oameni simpli cu inimi deschise.',
-    backdrop: 'dawn',
+    backdrop: 'homeMorning',
   },
   {
     id: 'c9',
@@ -113,7 +116,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Luca 5:1–11',
     body: 'Petru era genul de om sincer, care vorbea înainte să se gândească și se arunca cu toată inima. După o noapte lungă în care nu prinsese nimic, L-a întâlnit pe Isus pe mal. Chiar dacă a mai greșit pe drum, a rămas mereu aproape și a devenit unul dintre stâlpii primilor creștini.',
     thought: 'Nu trebuie să fii perfect ca Dumnezeu să te cheme lângă El.',
-    backdrop: 'people',
+    backdrop: 'storybookShore',
   },
   {
     id: 'c10',
@@ -123,7 +126,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Fapte 9:1–18 · Filipeni 4:7',
     body: 'La început, Pavel era cel mai aprig împotrivitor al creștinilor. Într-o zi, pe drumul spre Damasc, o lumină din cer și o întâlnire cu Isus i-au schimbat complet direcția. A călătorit mii de kilometri și a scris scrisori pline de speranță care ne încurajează și azi.',
     thought: 'Nimeni nu este prea departe ca să primească un nou început.',
-    backdrop: 'creatures',
+    backdrop: 'sun',
   },
 
   // Minuni (10)
@@ -134,7 +137,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Luca 5:1–11',
     body: 'Petru muncise toată noaptea pe apă și se întorsese cu mrejele goale, obosit și dezamăgit. La îndemnul lui Isus, a mai încercat o dată în larg. De data asta au prins atât de mult pește încât abia au putut trage bărcile la mal.',
     thought: 'Uneori bucuria apare chiar atunci când credeai că ai încercat degeaba.',
-    backdrop: 'shore',
+    backdrop: 'creatures',
   },
   {
     id: 'm_sc2',
@@ -143,7 +146,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Ioan 2:1–11',
     body: 'La o nuntă veselă de familie s-a terminat vinul prea devreme, ceea ce ar fi stricat toată sărbătoarea. Fără să facă zarvă, Isus a prefăcut apa din șase vase de piatră în cel mai bun vin, salvând bucuria mirilor.',
     thought: 'Lui Dumnezeu îi pasă și de momentele mici și frumoase din viața ta.',
-    backdrop: 'dawn',
+    backdrop: 'homeDay',
   },
   {
     id: 'm_sc3',
@@ -152,7 +155,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Marcu 4:35–41',
     body: 'Pe lac s-a stârnit o furtună puternică, iar valurile intrau în barcă. Ucenicii s-au speriat și L-au trezit pe Isus. El s-a ridicat, a vorbit vântului și mării cu calm, și într-o clipă totul s-a făcut din nou liniște.',
     thought: 'Oricât de mare ar părea agitația de azi, nu ești singur în barcă.',
-    backdrop: 'night',
+    backdrop: 'darkShore',
   },
   {
     id: 'm_sc4',
@@ -197,7 +200,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Marcu 5:35–42',
     body: 'Un tată disperat L-a rugat pe Isus să vină la fetița lui grav bolnavă. Pe drum a primit vestea cea mai grea, dar Isus i-a spus blând: „Nu te teme, crede numai”. A luat-o pe fetiță de mână și a ridicat-o vie, spre uimirea tuturor.',
     thought: 'Acolo unde oamenii spun că e prea târziu, Dumnezeu încă poate lucra.',
-    backdrop: 'dawn',
+    backdrop: 'homeMorning',
   },
   {
     id: 'm_sc9',
@@ -206,7 +209,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Luca 17:11–19',
     body: 'Zece oameni izolați de boală au strigat de departe după ajutor, iar Isus i-a vindecat pe toți pe drum. Dintre toți, unul singur s-a întors cu bucurie să îi mulțumească din inimă.',
     thought: 'Recunoștința transformă un dar primit într-o întâlnire adevărată cu Dumnezeu.',
-    backdrop: 'plants',
+    backdrop: 'trail',
   },
   {
     id: 'm_sc10',
@@ -244,7 +247,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Luca 10:25–37',
     body: 'Un om rănit pe marginea drumului a fost ocolit de cei care se grăbeau. Doar un străin s-a oprit, și-a făcut timp, i-a îngrijit rănile și l-a dus la adăpost. Așa ne-a arătat Isus cum arată iubirea adevărată.',
     thought: 'Un gest bun făcut la timp spune mai mult decât o mie de cuvinte frumoase.',
-    backdrop: 'plants',
+    backdrop: 'trail',
   },
   {
     id: 'p4',
@@ -253,7 +256,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Matei 13:45–46',
     body: 'Un negustor căuta de ani buni pietre frumoase. În ziua în care a găsit un mărgăritar cu adevărat rar, a vândut cu bucurie tot ce avea ca să îl păstreze. Când găsești ce îți împlinește cu adevărat inima, restul devine ușor.',
     thought: 'Liniștea sufletului valorează mai mult decât lucrurile după care alergăm zilnic.',
-    backdrop: 'sun',
+    backdrop: 'storybookShore',
   },
   {
     id: 'p5',
@@ -262,7 +265,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Matei 7:24–27',
     body: 'Două case arată la fel într-o zi senină, dar una e pusă pe nisip și alta pe stâncă. Abia când vin ploaia și vântul se vede diferența. Când îți așezi viața pe lucruri bune și curate, furtunile nu te doboară.',
     thought: 'Pașii mici și buni de azi îți dau stabilitate în zilele grele.',
-    backdrop: 'shore',
+    backdrop: 'dryLand',
   },
   {
     id: 'p6',
@@ -280,7 +283,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Matei 13:31–32',
     body: 'Grăuntele de muștar este una dintre cele mai mici semințe, abia îl vezi în palmă. Dar odată plantat, crește atât de mare încât păsările cerului vin să își facă cuib în ramurile lui.',
     thought: 'Nu subestima niciodată un început mic făcut cu credință.',
-    backdrop: 'creatures',
+    backdrop: 'homeDay',
   },
   {
     id: 'p8',
@@ -333,7 +336,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Iacov 1:17',
     body: '„Orice ni se dă bun și orice dar desăvârșit este de sus, coborând de la Tatăl luminilor.”',
     thought: 'Oprește-te o clipă și bucură-te de un dar simplu din ziua ta.',
-    backdrop: 'dawn',
+    backdrop: 'firstLight',
   },
   {
     id: 'v4',
@@ -365,7 +368,7 @@ export const feedItems: FeedItem[] = [
     reference: 'Psalmul 34:18',
     body: '„Domnul este aproape de cei cu inima înfrântă și mântuiește pe cei cu duhul zdrobit.”',
     thought: 'În zilele grele, Dumnezeu nu e departe, ci chiar lângă tine.',
-    backdrop: 'night',
+    backdrop: 'homeNight',
   },
   {
     id: 'v8',
