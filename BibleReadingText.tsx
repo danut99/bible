@@ -1,10 +1,10 @@
 'use dom';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { formatBibleReference, type BibleFragment, type BibleReading } from './bible';
 import { strings, type Lang } from './i18n';
 
-export default function BibleReadingText({ readings, lang, editionLang, chapterIndex, onChapterChange, onRetry, onSave }: {
+export default function BibleReadingText({ readings, lang, editionLang, chapterIndex, onChapterChange, onRetry, onSave, onFullChapterRead }: {
   readings: BibleReading[];
   lang: Lang;
   editionLang: Lang;
@@ -12,6 +12,7 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
   onChapterChange: (index: number | null) => Promise<void>;
   onRetry: () => Promise<void>;
   onSave: (fragment: BibleFragment, note: string) => Promise<void>;
+  onFullChapterRead: () => Promise<void>;
   dom?: import('expo/dom').DOMProps;
 }) {
   const t = strings[lang];
@@ -25,6 +26,14 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const visible = chapterIndex === null ? readings : [readings[chapterIndex]];
   const chapterPage = visible.length === 1 && (chapterIndex !== null || visible[0].passage.firstVerse === undefined);
+  const fullChapterLoaded = visible.some(({ passage, verses }) =>
+    (chapterIndex !== null || passage.firstVerse === undefined) && Boolean(verses?.length),
+  );
+  const recordFullChapter = useEffectEvent(onFullChapterRead);
+
+  useEffect(() => {
+    if (fullChapterLoaded) void recordFullChapter();
+  }, [fullChapterLoaded]);
 
   useEffect(() => {
     function updateSelection() {

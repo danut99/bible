@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ImageSourcePropType, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -35,6 +35,7 @@ export function VerseScroll({
   position,
   onCategoryChange,
   onCardChange,
+  onViewParable,
   onToggleSave,
   onReadVerse,
   readerOpen,
@@ -45,6 +46,7 @@ export function VerseScroll({
   position: DiscoverPosition;
   onCategoryChange: (category: FeedCategory) => void;
   onCardChange: (category: FeedCategory, id: string) => void;
+  onViewParable: (id: string) => void;
   onToggleSave: (id: string) => void;
   onReadVerse: (reference: string) => void;
   readerOpen: boolean;
@@ -74,6 +76,12 @@ export function VerseScroll({
   );
 
   const safeIndex = Math.max(0, items.findIndex(item => item.id === cards[category]));
+  const activeParableId = category === 'parable' ? items[safeIndex]?.id : undefined;
+  const recordParable = useEffectEvent(onViewParable);
+
+  useEffect(() => {
+    if (activeParableId) recordParable(activeParableId);
+  }, [activeParableId]);
 
   useEffect(() => () => {
     if (webScrollTimer.current !== null) clearTimeout(webScrollTimer.current);

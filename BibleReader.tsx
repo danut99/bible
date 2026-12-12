@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { bibleEditions, formatBibleReference, getBiblePassages, type BibleFragment, type BibleReading } from './bible';
 import { loadBibleChapter } from './bibleChapterCache';
@@ -34,7 +34,7 @@ export function BibleReaderLink({ reference, lang, onRead, onDark = false, label
   );
 }
 
-export function BibleReader({ reference, lang, editionLang, openInContext = false, reduceMotion, onClose, onSave }: {
+export function BibleReader({ reference, lang, editionLang, openInContext = false, reduceMotion, onClose, onSave, onFullChapterRead }: {
   reference: string;
   lang: Lang;
   editionLang: Lang;
@@ -42,17 +42,20 @@ export function BibleReader({ reference, lang, editionLang, openInContext = fals
   reduceMotion: boolean;
   onClose: () => void;
   onSave: (fragment: BibleFragment, note: string) => Promise<void>;
+  onFullChapterRead: () => void;
 }) {
   const t = strings[lang];
   const passages = useMemo(() => getBiblePassages(reference), [reference]);
   const [readings, setReadings] = useState<BibleReading[] | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [chapterIndex, setChapterIndex] = useState<number | null>(openInContext ? 0 : null);
+  const [closing, setClosing] = useState(false);
   const chapter = chapterIndex === null ? null : passages[chapterIndex];
   const backLabel = openInContext ? t.backToJournal : chapter ? t.backToPassage : t.close;
 
   function goBack() {
     if (chapter && !openInContext) setChapterIndex(null);
+    else if (Platform.OS === 'ios') setClosing(true);
     else onClose();
   }
 
@@ -76,7 +79,8 @@ export function BibleReader({ reference, lang, editionLang, openInContext = fals
   }, [editionLang, passages, attempt]);
 
   return (
-    <Modal onRequestClose={goBack} animationType={reduceMotion ? 'none' : 'slide'}>
+    <Modal visible={!closing} onDismiss={Platform.OS === 'ios' ? onClose : undefined}
+      onRequestClose={goBack} animationType={reduceMotion ? 'none' : 'slide'}>
       <SafeAreaProvider style={styles.backdrop}>
         <SafeAreaView style={styles.screen}>
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -108,6 +112,7 @@ export function BibleReader({ reference, lang, editionLang, openInContext = fals
             {readings ? (
               <BibleReadingText readings={readings} lang={lang} editionLang={editionLang} chapterIndex={chapterIndex}
                 onSave={onSave} dom={{ style: styles.readerBody }}
+                onFullChapterRead={async () => onFullChapterRead()}
                 onChapterChange={async index => setChapterIndex(index)}
                 onRetry={async () => {
                   setReadings(null);

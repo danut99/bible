@@ -11,6 +11,8 @@ import { Baloo2_400Regular } from '@expo-google-fonts/baloo-2/400Regular';
 import { Baloo2_500Medium } from '@expo-google-fonts/baloo-2/500Medium';
 import { Baloo2_600SemiBold } from '@expo-google-fonts/baloo-2/600SemiBold';
 import { fonts, PlushButton } from './Plush';
+import { badgesKey, useBadges } from './badges';
+import { AvatarButton, BadgeCollection, BadgeUnlock, ProfileMenu } from './BadgeViews';
 import { bibleEditions } from './bible';
 import { BibleReader } from './BibleReader';
 import { getCurrentPeriod, getDailyDevotional, getDailyVerseRotation, getDateKey, momentKinds, type DailyLog, type MomentKind } from './daily';
@@ -44,6 +46,10 @@ function Opening() {
   const [dailyLog, setDailyLog] = useState<DailyLog>({});
   const storedDailyLog = useRef<DailyLog>({});
   const [savedVerses, setSavedVerses] = useState<string[]>([]);
+  const storedSavedVerses = useRef<string[]>([]);
+  const savedVersesWrite = useRef<Promise<void>>(Promise.resolve());
+  const badges = useBadges();
+  const [profileOpen, setProfileOpen] = useState(false);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
   const [bibleRequest, setBibleRequest] = useState<{ reference: string; editionLang: Lang; openInContext?: boolean } | null>(null);
   const storedJournal = useRef<JournalEntry[]>([]);
@@ -84,6 +90,8 @@ function Opening() {
   const todayKey = getDateKey(clock);
   const todayEntry = dailyLog[todayKey];
   const completedToday = momentKinds.some(kind => todayEntry?.[kind]);
+  const headerTop = Math.max(12, top + 6);
+  const showBadgeUnlock = ready && badges.pending.length > 0 && !bibleRequest && !showShieldIntro && !profileOpen;
 
   useEffect(() => {
     const refreshClock = () => setClock(new Date());
@@ -165,7 +173,8 @@ function Opening() {
       AsyncStorage.getItem(goodThingsKey),
       AsyncStorage.getItem(readingProgressKey).catch(() => null),
       AsyncStorage.getItem(quietShieldIntroKey).catch(() => null),
-    ]).then(([onboarded, rawLog, rawSaved, rawSettings, rawLang, rawGood, rawReading, shieldIntro]) => {
+      AsyncStorage.getItem(badgesKey).catch(() => null),
+    ]).then(([onboarded, rawLog, rawSaved, rawSettings, rawLang, rawGood, rawReading, shieldIntro, rawBadges]) => {
       if (!active) return;
       storedReadingProgress.current = readReadingProgress(rawReading);
       setReadingProgress(storedReadingProgress.current);
@@ -174,11 +183,15 @@ function Opening() {
         setStep('home');
       }
       setHasSeenShieldIntro(shieldIntro === 'yes');
-      if (rawLang === 'ro' || rawLang === 'en') setLang(rawLang);
+      const restoredLang = rawLang === 'ro' || rawLang === 'en' ? rawLang : lang;
+      setLang(restoredLang);
       if (rawLog) {
         try {
-          storedDailyLog.current = JSON.parse(rawLog) as DailyLog;
-          setDailyLog(storedDailyLog.current);
+          const parsed = JSON.parse(rawLog);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            storedDailyLog.current = parsed as DailyLog;
+            setDailyLog(storedDailyLog.current);
+          }
         } catch {
           // ignore malformed local log
         }
@@ -186,7 +199,10 @@ function Opening() {
       if (rawSaved) {
         try {
           const parsed = JSON.parse(rawSaved);
-          if (Array.isArray(parsed)) setSavedVerses(parsed as string[]);
+          if (Array.isArray(parsed)) {
+            storedSavedVerses.current = parsed.filter((id: unknown) => typeof id === 'string');
+            setSavedVerses(storedSavedVerses.current);
+          }
         } catch {
           // ignore malformed saved list
         }
@@ -209,6 +225,7 @@ function Opening() {
           // ignore malformed good things list
         }
       }
+      badges.restore(rawBadges, storedDailyLog.current, storedSavedVerses.current, storedReadingProgress.current.discover, restoredLang);
     }).catch(() => undefined).finally(() => {
       if (active) setReady(true);
     });
@@ -224,8 +241,10 @@ function Opening() {
 
   function goTo(next: Step, instant = false) {
     if (transitioning.current && !instant) return;
+    setProfileOpen(false);
     const id = ++transitionId.current;
-    if (instant) {
+    const sameHomeBackdrop = (step === 'home' && isDetailStep(next)) || (isDetailScreen && next === 'home');
+    if (instant || sameHomeBackdrop) {
       opacity.stopAnimation();
       opacity.setValue(1);
       transitioning.current = false;
@@ -233,15 +252,14 @@ function Opening() {
       setStep(next);
       return;
     }
-    const sameHomeBackdrop = (step === 'home' && isDetailStep(next)) || (isDetailScreen && next === 'home');
-    if (reduceMotion || sameHomeBackdrop || (isStoryFlow(step) && isStoryFlow(next))) {
+    if (reduceMotion || (isStoryFlow(step) && isStoryFlow(next))) {
       scroll.current?.scrollTo({ y: 0, animated: false });
       setStep(next);
       // A short lock keeps a quick double tap from skipping a scene.
       transitioning.current = true;
       setTimeout(() => {
         if (transitionId.current === id) transitioning.current = false;
-      }, reduceMotion || sameHomeBackdrop ? 150 : 600);
+      }, reduceMotion ? 150 : 600);
       return;
     }
     transitioning.current = true;
@@ -340,11 +358,15 @@ function Opening() {
   }
 
   function toggleSavedVerse(id: string) {
-    setSavedVerses((prev) => {
-      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
-      AsyncStorage.setItem(savedVersesKey, JSON.stringify(next)).catch(() => undefined);
-      return next;
-    });
+    const previous = storedSavedVerses.current;
+    const removing = previous.includes(id);
+    const next = removing ? previous.filter(item => item !== id) : [...previous, id];
+    storedSavedVerses.current = next;
+    setSavedVerses(next);
+    savedVersesWrite.current = savedVersesWrite.current
+      .then(() => AsyncStorage.setItem(savedVersesKey, JSON.stringify(next)))
+      .catch(() => undefined);
+    if (!removing) badges.recordFavorites(next, lang);
   }
 
   function openBibleReference(reference: string) {
@@ -410,6 +432,7 @@ function Opening() {
     storedDailyLog.current = updated;
     setDailyLog(updated);
     AsyncStorage.setItem(dailyLogKey, JSON.stringify(updated)).catch(() => undefined);
+    badges.recordMoments(updated);
     const progress = storedReadingProgress.current;
     const currentDraft = progress.moments[kind];
     if (currentDraft?.dateKey === today && currentDraft.goodThing === draft?.goodThing) {
@@ -472,9 +495,20 @@ function Opening() {
       {bibleRequest && (
         <BibleReader key={`${lang}-${bibleRequest.editionLang}-${bibleRequest.reference}-${bibleRequest.openInContext}`}
           lang={lang} {...bibleRequest} reduceMotion={reduceMotion} onClose={() => setBibleRequest(null)}
+          onFullChapterRead={badges.recordChapter}
           onSave={(fragment, note) => addJournalEntry(note, {
             type: 'bible', ...fragment, edition: bibleEditions[bibleRequest.editionLang].name,
           })} />
+      )}
+      {profileOpen && !showShieldIntro && (
+        <ProfileMenu lang={lang} top={headerTop} compact={compactWidth}
+          onClose={() => setProfileOpen(false)} onBadges={() => goTo('badges', true)} onSettings={() => goTo('settings', true)} />
+      )}
+      {showBadgeUnlock && (
+        <BadgeUnlock lang={lang} ids={badges.pending} reduceMotion={reduceMotion} onClose={badges.dismiss} onExplore={() => {
+          badges.dismiss();
+          goTo('badges', true);
+        }} />
       )}
       {showShieldIntro && (
         <QuietShieldIntro
@@ -495,9 +529,10 @@ function Opening() {
             position={readingProgress.discover}
             onCategoryChange={selectDiscoverCategory}
             onCardChange={rememberDiscoverCard}
+            onViewParable={badges.recordParable}
             onToggleSave={toggleSavedVerse}
             onReadVerse={openBibleReference}
-            readerOpen={bibleRequest !== null}
+            readerOpen={bibleRequest !== null || showBadgeUnlock}
             onClose={() => goTo('home')}
           />
         </Animated.View>
@@ -508,7 +543,7 @@ function Opening() {
             <View style={[styles.sceneBackground, isDetailScreen && { bottom: undefined, height: artworkHeight }]}>
               <ShepherdScene scene={scene} period={currentPeriod} height={artworkHeight} figureBottom={figureBottom} storyFigureBottom={groundedStoryBottom} reduceMotion={reduceMotion} />
             </View>
-            <View style={[styles.header, compactWidth && styles.headerCompact, { top: Math.max(12, top + 6) }]} pointerEvents="box-none">
+            <View style={[styles.header, compactWidth && styles.headerCompact, { top: headerTop }]} pointerEvents="box-none">
               <View style={styles.headerRow} pointerEvents="box-none">
                 <TovaBrand compact={compactWidth} />
                 {step === 'meeting' && (
@@ -522,7 +557,7 @@ function Opening() {
                       </Pressable>
                     )}
                     <LangSwitcher lang={lang} onChange={changeLang} />
-                    <Pressable onPress={() => goTo('saved')} accessibilityRole="button" accessibilityLabel={t.savedLabel} hitSlop={8} style={({ pressed }) => [styles.headerHeart, pressed && styles.pressed]}>
+                    <Pressable onPress={() => goTo('saved')} accessibilityRole="button" accessibilityLabel={t.favoritesLabel} hitSlop={8} style={({ pressed }) => [styles.headerHeart, pressed && styles.pressed]}>
                       <Svg width={15} height={15} viewBox="0 0 24 24">
                         <Path
                           d="M 12 20.4 C 12 20.4 4 14.9 4 9.2 C 4 6.4 6.2 4.3 8.8 4.3 C 10.4 4.3 11.4 5.1 12 6.2 C 12.6 5.1 13.6 4.3 15.2 4.3 C 17.8 4.3 20 6.4 20 9.2 C 20 14.9 12 20.4 12 20.4 Z"
@@ -534,19 +569,7 @@ function Opening() {
                       </Svg>
                       {savedVerses.length > 0 && <Text style={styles.headerBackText}>{savedVerses.length}</Text>}
                     </Pressable>
-                    <Pressable onPress={() => goTo('settings')} accessibilityRole="button" accessibilityLabel={t.settingsLabel} hitSlop={8} style={({ pressed }) => [styles.headerIconBtn, pressed && styles.pressed]}>
-                      <Svg width={16} height={16} viewBox="0 0 24 24">
-                        <Circle cx="12" cy="12" r="3.2" fill="none" stroke="#f3e5c5" strokeWidth="2" />
-                        <Path
-                          d="M 19.4 15 A 1.65 1.65 0 0 0 19.7 16.8 L 19.8 16.9 A 2 2 0 1 1 17 19.7 L 16.9 19.6 A 1.65 1.65 0 0 0 15.1 19.3 A 1.65 1.65 0 0 0 14.1 20.8 V 21 A 2 2 0 1 1 10.1 21 V 20.9 A 1.65 1.65 0 0 0 9 19.4 A 1.65 1.65 0 0 0 7.2 19.7 L 7.1 19.8 A 2 2 0 1 1 4.3 17 L 4.4 16.9 A 1.65 1.65 0 0 0 4.7 15.1 A 1.65 1.65 0 0 0 3.2 14.1 H 3 A 2 2 0 1 1 3 10.1 H 3.1 A 1.65 1.65 0 0 0 4.6 9 A 1.65 1.65 0 0 0 4.3 7.2 L 4.2 7.1 A 2 2 0 1 1 7 4.3 L 7.1 4.4 A 1.65 1.65 0 0 0 8.9 4.7 H 9 A 1.65 1.65 0 0 0 10 3.2 V 3 A 2 2 0 1 1 14 3 V 3.1 A 1.65 1.65 0 0 0 15 4.6 A 1.65 1.65 0 0 0 16.8 4.3 L 16.9 4.2 A 2 2 0 1 1 19.7 7 L 19.6 7.1 A 1.65 1.65 0 0 0 19.3 8.9 V 9 A 1.65 1.65 0 0 0 20.8 10 H 21 A 2 2 0 1 1 21 14 H 20.9 A 1.65 1.65 0 0 0 19.4 15 Z"
-                          fill="none"
-                          stroke="#f3e5c5"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </Svg>
-                    </Pressable>
+                    <AvatarButton lang={lang} expanded={profileOpen} onPress={() => setProfileOpen(true)} />
                   </View>
                 )}
                 {chapter && (
@@ -582,7 +605,7 @@ function Opening() {
                   {todayEntry?.[currentPeriod] ? t.homeDoneSub : t.homeIdleSub}
                 </Text>
                 <WeekLights log={dailyLog} lang={lang} />
-                <MoodEntry label={t.moodTitle} onPress={() => goTo('mood')} />
+                <MoodEntry lang={lang} onPress={() => goTo('mood')} />
               </View>
             )}
 
@@ -707,6 +730,8 @@ function Opening() {
                   onSaveNote={(text, mood) => addJournalEntry(text, { type: 'mood', mood })} />
               )}
 
+              {step === 'badges' && <BadgeCollection lang={lang} earned={badges.earned} />}
+
               {step === 'settings' && (
                 <SettingsView
                   lang={lang}
@@ -730,7 +755,7 @@ function Opening() {
 }
 
 function isDetailStep(step: Step) {
-  return step === 'saved' || step === 'settings' || step === 'mood';
+  return step === 'saved' || step === 'settings' || step === 'mood' || step === 'badges';
 }
 
 function isStoryFlow(step: Step) {
@@ -970,7 +995,6 @@ const styles = StyleSheet.create({
   langDualText: { color: '#f3e5c5cc', fontFamily: fonts.medium, fontSize: 12 },
   langDualTextActive: { color: '#2b221a', fontFamily: fonts.semibold },
   headerHeart: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, backgroundColor: '#10191466' },
-  headerIconBtn: { paddingHorizontal: 9, paddingVertical: 6, borderRadius: 14, backgroundColor: '#10191466', justifyContent: 'center', alignItems: 'center' },
   headerBack: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, backgroundColor: '#10191466' },
   headerBackText: { color: '#f3e5c5', fontFamily: fonts.medium, fontSize: 14 },
   storyDots: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 4 },

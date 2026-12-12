@@ -1,5 +1,5 @@
 import { requireNativeView, requireOptionalNativeModule } from 'expo';
-import { Fragment, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ViewProps } from 'react-native';
 import { formatBibleReference, type BibleFragment, type BibleReading, type BibleVerse } from './bible';
 import { strings, type Lang } from './i18n';
@@ -19,13 +19,14 @@ const NativeBibleText = requireOptionalNativeModule('TovaBibleReader')
   ? requireNativeView<BibleTextProps>('TovaBibleReader')
   : null;
 
-export default function BibleReadingText({ readings, lang, chapterIndex, onChapterChange, onRetry, onSave }: {
+export default function BibleReadingText({ readings, lang, chapterIndex, onChapterChange, onRetry, onSave, onFullChapterRead }: {
   readings: BibleReading[];
   lang: Lang;
   chapterIndex: number | null;
   onChapterChange: (index: number | null) => Promise<void>;
   onRetry: () => Promise<void>;
   onSave: (fragment: BibleFragment, note: string) => Promise<void>;
+  onFullChapterRead: () => Promise<void>;
 }) {
   const t = strings[lang];
   const [activeIndex, setActiveIndex] = useState(0);
@@ -37,6 +38,13 @@ export default function BibleReadingText({ readings, lang, chapterIndex, onChapt
   const { passage, verses } = readings[chapterIndex ?? activeIndex];
   const { bookName, chapter, firstVerse, lastVerse } = passage;
   const showingChapter = chapterIndex !== null || firstVerse === undefined;
+  const fullChapterLoaded = showingChapter && Boolean(verses?.length);
+  const recordFullChapter = useEffectEvent(onFullChapterRead);
+
+  useEffect(() => {
+    if (fullChapterLoaded) void recordFullChapter();
+  }, [fullChapterLoaded]);
+
   const displayVerses = useMemo(() => showingChapter || !verses ? verses
     : verses.filter(verse => verse.number >= firstVerse && verse.number <= (lastVerse ?? firstVerse)),
   [showingChapter, verses, firstVerse, lastVerse]);

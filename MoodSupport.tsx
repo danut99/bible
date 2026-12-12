@@ -8,11 +8,11 @@ import { strings, type Lang } from './i18n';
 import { getMoodMoment, moods, type Mood } from './moodMoments';
 import { fonts } from './Plush';
 
-export function MoodEntry({ label, onPress }: { label: string; onPress: () => void }) {
+export function MoodEntry({ lang, onPress }: { lang: Lang; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress}
       style={({ pressed }) => [styles.entry, pressed && detailStyles.pressed]}>
-      <Text style={styles.entryText}>{label}</Text>
+      <Text style={[styles.entryText, lang === 'ro' && styles.entryTextRomanian]}>{strings[lang].moodTitle}</Text>
     </Pressable>
   );
 }
@@ -171,6 +171,7 @@ const styles = StyleSheet.create({
     borderRadius: 22, borderWidth: 1, borderColor: '#fcf2d959', backgroundColor: '#1d2b24d9',
   },
   entryText: { color: '#fff3d9', fontFamily: fonts.semibold, fontSize: 15, textAlign: 'center' },
+  entryTextRomanian: { fontSize: 14 },
   choices: { gap: 0, paddingVertical: 5 },
   choiceRow: { minHeight: 48, gap: 8 },
   reading: { color: '#47392b', fontFamily: fonts.regular, fontSize: 16, lineHeight: 23 },
