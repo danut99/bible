@@ -29,6 +29,12 @@
     "plugins": [
       "expo-font",
       "expo-notifications"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "8fce00b2-954e-4a76-ae84-65408fe3ec39"
+      }
+    },
+    "owner": "danutbocas-team"
   }
 }
