@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import type { BibleFragment } from './bible';
+import { BibleReaderLink } from './BibleReader';
 import { getDevotionalById, getWeekDays, type DailyDevotional, type DailyLog, type MomentKind } from './daily';
 import { detailStyles } from './detailStyles';
 import { strings, type Lang } from './i18n';
@@ -13,7 +15,7 @@ export type JournalEntry = {
   id: string;
   dateKey: string;
   text: string;
-  source?: { type: 'mood'; mood: Mood };
+  source?: { type: 'mood'; mood: Mood } | (BibleFragment & { type: 'bible'; edition: string });
 };
 
 function formatShortDate(dateKey: string, lang: Lang) {
@@ -92,6 +94,7 @@ export function DailyMomentFlow({
   goodThing,
   onGoodThingChange,
   onToggleSave,
+  onReadVerse,
   onStageChange,
   onComplete,
 }: {
@@ -103,14 +106,33 @@ export function DailyMomentFlow({
   goodThing: string;
   onGoodThingChange: (text: string) => void;
   onToggleSave: () => void;
+  onReadVerse: (reference: string) => void;
   onStageChange: (next: 0 | 1 | 2) => void;
-  onComplete: (goodThing?: string) => void;
+  onComplete: (goodThing?: string) => Promise<void>;
 }) {
   const t = strings[lang];
   const [selectedSeconds, setSelectedSeconds] = useState<number>(60);
   const [remaining, setRemaining] = useState<number>(60);
   const [running, setRunning] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [finishStatus, setFinishStatus] = useState<'idle' | 'saving' | 'error'>('idle');
+  const finishPending = useRef(false);
+  const finishing = finishStatus === 'saving';
+
+  async function finishMoment() {
+    if (finishPending.current) return;
+    finishPending.current = true;
+    const note = kind === 'evening' ? goodThing.trim() : undefined;
+    if (note) setFinishStatus('saving');
+    try {
+      await onComplete(note);
+      setFinishStatus('idle');
+    } catch {
+      setFinishStatus('error');
+    } finally {
+      finishPending.current = false;
+    }
+  }
 
   async function handleShare() {
     const quoted = / · (parafrazare|paraphrase)$/.test(devotional.reference)
@@ -194,6 +216,7 @@ export function DailyMomentFlow({
             <Text style={styles.verse}>{/ · (parafrazare|paraphrase)$/.test(devotional.reference)
               ? devotional.verse
               : lang === 'ro' ? `„${devotional.verse}”` : `“${devotional.verse}”`}</Text>
+            <BibleReaderLink reference={devotional.reference} lang={lang} onRead={onReadVerse} />
             <View style={styles.pillRow}>
               <Pressable
                 accessibilityRole="button"
@@ -262,13 +285,21 @@ export function DailyMomentFlow({
                 <Text style={styles.goodInputLabel}>{t.goodThingLabel}</Text>
                 <TextInput
                   value={goodThing}
-                  onChangeText={onGoodThingChange}
+                  onChangeText={(text) => {
+                    if (finishPending.current) return;
+                    onGoodThingChange(text);
+                    setFinishStatus('idle');
+                  }}
+                  editable={!finishing}
                   placeholder={t.goodThingPlaceholder}
                   placeholderTextColor="#9c8d7a"
                   maxLength={140}
                   returnKeyType="done"
                   style={styles.goodInput}
                 />
+                {finishStatus === 'error' && (
+                  <Text accessibilityLiveRegion="polite" style={styles.journalSaveError}>{t.journalSaveError}</Text>
+                )}
               </View>
             )}
 
@@ -307,7 +338,10 @@ export function DailyMomentFlow({
 
       {stage === 0 && <PlushButton label={t.continueBtn} onPress={() => onStageChange(1)} tone={kind === 'evening' ? 'moss' : 'honey'} />}
       {stage === 1 && <PlushButton label={t.nextBtn} onPress={() => onStageChange(2)} tone={kind === 'evening' ? 'moss' : 'honey'} />}
-      {stage === 2 && <PlushButton label={t.finishMomentBtn} onPress={() => onComplete(kind === 'evening' ? goodThing.trim() : undefined)} tone={kind === 'evening' ? 'moss' : 'honey'} />}
+      {stage === 2 && (
+        <PlushButton label={finishing ? t.journalSaving : t.finishMomentBtn} onPress={finishMoment}
+          disabled={finishing} tone={kind === 'evening' ? 'moss' : 'honey'} />
+      )}
 
       {stage > 0 && (
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => onStageChange((stage - 1) as 0 | 1)}>
@@ -325,6 +359,8 @@ export function SavedVersesView({
   journalEntries,
   lang,
   onToggleSave,
+  onReadVerse,
+  onReadContext,
   onAddGoodThing,
   onDeleteEntry,
   onBack,
@@ -333,7 +369,9 @@ export function SavedVersesView({
   journalEntries: JournalEntry[];
   lang: Lang;
   onToggleSave: (id: string) => void;
-  onAddGoodThing: (text: string) => void;
+  onReadVerse: (reference: string) => void;
+  onReadContext: (reference: string, edition: string) => void;
+  onAddGoodThing: (text: string) => Promise<void>;
   onDeleteEntry: (id: string) => void;
   onBack: () => void;
 }) {
@@ -341,6 +379,10 @@ export function SavedVersesView({
   const [tab, setTab] = useState<'verses' | 'good'>('verses');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [newGood, setNewGood] = useState('');
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const savePending = useRef(false);
+  const saving = saveStatus === 'saving';
+  const saveDisabled = saving || !newGood.trim();
   const items = savedIds
     .slice()
     .reverse()
@@ -353,11 +395,20 @@ export function SavedVersesView({
     })
     .filter((item): item is SavedEntry => Boolean(item));
 
-  function submitGood() {
+  async function submitGood() {
     const trimmed = newGood.trim();
-    if (!trimmed) return;
-    onAddGoodThing(trimmed);
-    setNewGood('');
+    if (!trimmed || savePending.current) return;
+    savePending.current = true;
+    setSaveStatus('saving');
+    try {
+      await onAddGoodThing(trimmed);
+      setNewGood('');
+      setSaveStatus('saved');
+    } catch {
+      setSaveStatus('error');
+    } finally {
+      savePending.current = false;
+    }
   }
 
   return (
@@ -452,6 +503,7 @@ export function SavedVersesView({
                 </View>
                 {item.title && <Text style={styles.savedTitle}>{item.title}</Text>}
                 <Text style={styles.savedVerse}>{item.verse}</Text>
+                <BibleReaderLink reference={item.reference} lang={lang} onRead={onReadVerse} />
               </View>
             ))}
           </View>
@@ -459,23 +511,38 @@ export function SavedVersesView({
       ) : (
         <View style={styles.savedList}>
           <View style={styles.quickAddCard}>
-            <TextInput
-              value={newGood}
-              onChangeText={setNewGood}
-              placeholder={t.goodThingPlaceholder}
-              placeholderTextColor="#9c8d7a"
-              maxLength={140}
-              returnKeyType="done"
-              onSubmitEditing={submitGood}
-              style={styles.quickAddInput}
-            />
-            <Pressable
-              accessibilityRole="button"
-              onPress={submitGood}
-              style={({ pressed }) => [styles.quickAddBtn, !newGood.trim() && styles.quickAddBtnDisabled, pressed && styles.timerButtonPressed]}
-            >
-              <Text style={styles.quickAddBtnText}>{t.goodThingAddBtn}</Text>
-            </Pressable>
+            <View style={styles.quickAddRow}>
+              <TextInput
+                value={newGood}
+                onChangeText={(text) => {
+                  if (savePending.current) return;
+                  setNewGood(text);
+                  setSaveStatus('idle');
+                }}
+                editable={!saving}
+                placeholder={t.goodThingPlaceholder}
+                placeholderTextColor="#9c8d7a"
+                maxLength={140}
+                returnKeyType="done"
+                onSubmitEditing={submitGood}
+                style={styles.quickAddInput}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ busy: saving }}
+                disabled={saveDisabled}
+                onPress={submitGood}
+                style={({ pressed }) => [styles.quickAddBtn, saveDisabled && styles.quickAddBtnDisabled, pressed && styles.timerButtonPressed]}
+              >
+                <Text style={styles.quickAddBtnText}>{saving ? t.journalSaving : t.goodThingAddBtn}</Text>
+              </Pressable>
+            </View>
+            {saveStatus === 'saved' && (
+              <Text accessibilityLiveRegion="polite" style={styles.journalSaved}>{t.journalSaved}</Text>
+            )}
+            {saveStatus === 'error' && (
+              <Text accessibilityLiveRegion="polite" style={styles.journalSaveError}>{t.journalSaveError}</Text>
+            )}
           </View>
 
           {journalEntries.length === 0 ? (
@@ -487,13 +554,13 @@ export function SavedVersesView({
               </View>
             </View>
           ) : (
-            journalEntries.map((entry) => (
+            journalEntries.map(({ source, ...entry }) => (
               <View key={entry.id} style={styles.savedCard}>
                 <View style={styles.savedCardTop}>
                   <View style={styles.journalMeta}>
                     <Text style={styles.eyebrow}>{formatShortDate(entry.dateKey, lang)}</Text>
-                    {entry.source?.type === 'mood' && (
-                      <Text style={styles.journalSource}>{t.moodTitle} · {t.moods[entry.source.mood]}</Text>
+                    {source?.type === 'mood' && (
+                      <Text style={styles.journalSource}>{t.moodTitle} · {t.moods[source.mood]}</Text>
                     )}
                   </View>
                   <Pressable
@@ -506,7 +573,18 @@ export function SavedVersesView({
                     <Text style={styles.deleteX}>✕</Text>
                   </Pressable>
                 </View>
-                <Text style={styles.savedVerse}>{entry.text}</Text>
+                {source?.type === 'bible' && (
+                  <>
+                    <Text style={styles.savedTitle}>{source.reference}</Text>
+                    <Text style={styles.journalSource}>{source.edition}</Text>
+                    <Text style={styles.savedVerse}>{source.text}</Text>
+                  </>
+                )}
+                {Boolean(entry.text) && <Text style={source?.type === 'bible' ? styles.bibleNote : styles.savedVerse}>{entry.text}</Text>}
+                {source?.type === 'bible' && (
+                  <BibleReaderLink reference={source.reference} lang={lang} label={t.openBibleContext}
+                    onRead={reference => onReadContext(reference, source.edition)} />
+                )}
               </View>
             ))
           )}
@@ -696,9 +774,7 @@ const styles = StyleSheet.create({
   },
   quickAddCard: {
     width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    gap: 4,
     backgroundColor: '#fcf6ea',
     borderRadius: 20,
     padding: 8,
@@ -707,10 +783,13 @@ const styles = StyleSheet.create({
     borderColor: '#ffffffc4',
     boxShadow: '0px 8px 20px #0a141040',
   },
+  quickAddRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   quickAddInput: { flex: 1, color: '#2b221a', fontFamily: fonts.regular, fontSize: 15, paddingVertical: 6 },
   quickAddBtn: { backgroundColor: '#ebc278', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14 },
   quickAddBtnDisabled: { opacity: 0.45 },
   quickAddBtnText: { color: '#3b2610', fontFamily: fonts.semibold, fontSize: 13.5 },
+  journalSaved: { color: '#4d6249', fontFamily: fonts.medium, fontSize: 14 },
+  journalSaveError: { color: '#9a4326', fontFamily: fonts.medium, fontSize: 14 },
   deleteX: { color: '#9c7844', fontFamily: fonts.semibold, fontSize: 13 },
   savedList: { width: '100%', gap: 12 },
   savedCard: {
@@ -732,4 +811,5 @@ const styles = StyleSheet.create({
   unsaveBtn: { padding: 4 },
   savedTitle: { color: '#2b221a', fontFamily: fonts.semibold, fontSize: 18, lineHeight: 23 },
   savedVerse: { color: '#47392b', fontFamily: fonts.regular, fontSize: 16, lineHeight: 23 },
+  bibleNote: { color: '#47392b', fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, borderTopWidth: 1, borderTopColor: '#e8dcc4', marginTop: 4, paddingTop: 8 },
 });

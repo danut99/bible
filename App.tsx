@@ -11,6 +11,8 @@ import { Baloo2_400Regular } from '@expo-google-fonts/baloo-2/400Regular';
 import { Baloo2_500Medium } from '@expo-google-fonts/baloo-2/500Medium';
 import { Baloo2_600SemiBold } from '@expo-google-fonts/baloo-2/600SemiBold';
 import { fonts, PlushButton } from './Plush';
+import { bibleEditions } from './bible';
+import { BibleReader } from './BibleReader';
 import { getCurrentPeriod, getDailyDevotional, getDailyVerseRotation, getDateKey, momentKinds, type DailyLog, type MomentKind } from './daily';
 import { DailyMomentFlow, MomentTabs, SavedVersesView, WeekLights, type JournalEntry } from './DailyMoment';
 import { MoodEntry, MoodSupport } from './MoodSupport';
@@ -40,10 +42,13 @@ function Opening() {
   const [step, setStep] = useState<Step>('meeting');
   const [lang, setLang] = useState<Lang>(detectDeviceLang);
   const [dailyLog, setDailyLog] = useState<DailyLog>({});
+  const storedDailyLog = useRef<DailyLog>({});
   const [savedVerses, setSavedVerses] = useState<string[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
+  const [bibleRequest, setBibleRequest] = useState<{ reference: string; editionLang: Lang; openInContext?: boolean } | null>(null);
   const storedJournal = useRef<JournalEntry[]>([]);
   const journalWrite = useRef<Promise<void>>(Promise.resolve());
+  const savingEveningNote = useRef(false);
   const [settings, setSettings] = useState<ReminderSettings>(defaultSettings);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('reminders');
   const [hasFinishedStory, setHasFinishedStory] = useState(false);
@@ -71,7 +76,10 @@ function Opening() {
   const compact = compactWidth || compactHeight;
   const isDetailScreen = isDetailStep(step);
   const artworkHeight = Math.max(height, step === 'home' || isDetailScreen ? 600 : step === 'morning' || step === 'midday' || step === 'evening' ? 620 : 580);
-  const figureBottom = step === 'home' ? (compactHeight ? 186 : 192) + bottom : step === 'morning' || step === 'midday' || step === 'evening' ? 370 + bottom : 104 + bottom;
+  const figureBottom = step === 'meeting' ? Math.max(104 + bottom, dockHeight)
+    : step === 'home' ? (compactHeight ? 186 : 192) + bottom
+    : step === 'morning' || step === 'midday' || step === 'evening' ? 370 + bottom
+    : 104 + bottom;
   const dialogueTop = Math.max(top + 58, artworkHeight - figureBottom - getShepherdSize(width, artworkHeight) - 60);
   const todayKey = getDateKey(clock);
   const todayEntry = dailyLog[todayKey];
@@ -169,7 +177,8 @@ function Opening() {
       if (rawLang === 'ro' || rawLang === 'en') setLang(rawLang);
       if (rawLog) {
         try {
-          setDailyLog(JSON.parse(rawLog) as DailyLog);
+          storedDailyLog.current = JSON.parse(rawLog) as DailyLog;
+          setDailyLog(storedDailyLog.current);
         } catch {
           // ignore malformed local log
         }
@@ -250,10 +259,10 @@ function Opening() {
     });
   }
 
-  function finishStory() {
+  function finishStory(instant = false) {
     setHasFinishedStory(true);
     AsyncStorage.setItem(onboardingKey, 'yes').catch(() => undefined);
-    goTo('home');
+    goTo('home', instant);
   }
 
   const t = strings[lang];
@@ -279,6 +288,7 @@ function Opening() {
   }
 
   function resetProgress() {
+    storedDailyLog.current = {};
     setDailyLog({});
     AsyncStorage.removeItem(dailyLogKey).catch(() => undefined);
     saveReadingProgress({ ...storedReadingProgress.current, moments: {} });
@@ -337,6 +347,15 @@ function Opening() {
     });
   }
 
+  function openBibleReference(reference: string) {
+    setBibleRequest({ reference, editionLang: lang });
+  }
+
+  function openBibleContext(reference: string, edition: string) {
+    const editionLang = edition === bibleEditions.ro.name ? 'ro' : edition === bibleEditions.en.name ? 'en' : lang;
+    setBibleRequest({ reference, editionLang, openInContext: true });
+  }
+
   function updateJournal(update: (entries: JournalEntry[]) => JournalEntry[]) {
     const write = journalWrite.current.then(async () => {
       const next = update(storedJournal.current);
@@ -350,7 +369,7 @@ function Opening() {
 
   async function addJournalEntry(text: string, source?: JournalEntry['source']) {
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed && source?.type !== 'bible') return;
     const now = new Date();
     const dateKey = getDateKey(now);
     const id = `${now.getTime()}-${Math.random().toString(36).slice(2)}`;
@@ -370,25 +389,35 @@ function Opening() {
     updateJournal(entries => entries.filter(item => item.id !== id)).catch(() => undefined);
   }
 
-  function completeMoment(kind: MomentKind, goodThing?: string) {
-    if (transitioning.current) return;
+  async function completeMoment(kind: MomentKind, goodThing?: string) {
+    if (transitioning.current || (kind === 'evening' && savingEveningNote.current)) return;
     const today = momentDateKey;
+    const navigation = transitionId.current;
+    const draft = storedReadingProgress.current.moments[kind];
+    if (goodThing) {
+      savingEveningNote.current = true;
+      try {
+        await addJournalEntry(goodThing);
+      } finally {
+        savingEveningNote.current = false;
+      }
+    }
+    const log = storedDailyLog.current;
     const updated: DailyLog = {
-      ...dailyLog,
-      [today]: { ...dailyLog[today], [kind]: true },
+      ...log,
+      [today]: { ...log[today], [kind]: true },
     };
+    storedDailyLog.current = updated;
     setDailyLog(updated);
     AsyncStorage.setItem(dailyLogKey, JSON.stringify(updated)).catch(() => undefined);
     const progress = storedReadingProgress.current;
-    if (progress.moments[kind]?.dateKey === today) {
+    const currentDraft = progress.moments[kind];
+    if (currentDraft?.dateKey === today && currentDraft.goodThing === draft?.goodThing) {
       const moments = { ...progress.moments };
       delete moments[kind];
       saveReadingProgress({ ...progress, moments });
     }
-    if (goodThing) {
-      addJournalEntry(goodThing).catch(() => undefined);
-    }
-    goTo('home');
+    if (transitionId.current === navigation) goTo('home');
   }
 
   const currentPeriod = periodOverride ?? getCurrentPeriod(clock);
@@ -440,6 +469,13 @@ function Opening() {
   return (
     <SafeAreaView style={styles.safe} edges={['left', 'right']}>
       <StatusBar style="light" />
+      {bibleRequest && (
+        <BibleReader key={`${lang}-${bibleRequest.editionLang}-${bibleRequest.reference}-${bibleRequest.openInContext}`}
+          lang={lang} {...bibleRequest} reduceMotion={reduceMotion} onClose={() => setBibleRequest(null)}
+          onSave={(fragment, note) => addJournalEntry(note, {
+            type: 'bible', ...fragment, edition: bibleEditions[bibleRequest.editionLang].name,
+          })} />
+      )}
       {showShieldIntro && (
         <QuietShieldIntro
           lang={lang}
@@ -460,6 +496,8 @@ function Opening() {
             onCategoryChange={selectDiscoverCategory}
             onCardChange={rememberDiscoverCard}
             onToggleSave={toggleSavedVerse}
+            onReadVerse={openBibleReference}
+            readerOpen={bibleRequest !== null}
             onClose={() => goTo('home')}
           />
         </Animated.View>
@@ -581,8 +619,14 @@ function Opening() {
               )}
 
               {step === 'meeting' && (
-                <Reveal key="meeting" reduceMotion={reduceMotion} style={styles.content}>
-                  <Action label={t.tellMe} onPress={() => goTo('creation')} />
+                <Reveal key="meeting" reduceMotion={reduceMotion} style={styles.meetingActions}>
+                  <View style={styles.meetingStoryAction}>
+                    <Action label={t.tellMe} onPress={() => goTo('creation')} />
+                  </View>
+                  <Pressable onPress={() => finishStory(true)} accessibilityRole="button"
+                    style={({ pressed }) => [styles.skipStory, pressed && styles.pressed]}>
+                    <Text style={[styles.homeLink, styles.skipStoryLabel]}>{t.skipStory}</Text>
+                  </Pressable>
                 </Reveal>
               )}
 
@@ -637,6 +681,7 @@ function Opening() {
                   goodThing={activeMomentProgress?.goodThing ?? ''}
                   onGoodThingChange={(goodThing) => updateMomentProgress({ goodThing })}
                   onToggleSave={() => toggleSavedVerse(activeDevotional.id)}
+                  onReadVerse={openBibleReference}
                   onStageChange={changeMomentStage}
                   onComplete={(goodThing) => completeMoment(momentKind, goodThing)}
                 />
@@ -648,7 +693,9 @@ function Opening() {
                   journalEntries={journalEntries}
                   lang={lang}
                   onToggleSave={toggleSavedVerse}
-                  onAddGoodThing={(text) => { addJournalEntry(text).catch(() => undefined); }}
+                  onReadVerse={openBibleReference}
+                  onReadContext={openBibleContext}
+                  onAddGoodThing={addJournalEntry}
                   onDeleteEntry={deleteJournalEntry}
                   onBack={() => goTo('home')}
                 />
@@ -656,6 +703,7 @@ function Opening() {
 
               {step === 'mood' && (
                 <MoodSupport lang={lang} dateKey={todayKey} journalEntries={journalEntries}
+                  onReadVerse={openBibleReference}
                   onSaveNote={(text, mood) => addJournalEntry(text, { type: 'mood', mood })} />
               )}
 
@@ -1043,6 +1091,10 @@ const styles = StyleSheet.create({
   chapter: { paddingHorizontal: 25 },
   chapterCompact: { paddingHorizontal: 16 },
   content: { alignItems: 'center', gap: 12, paddingVertical: 10 },
+  meetingActions: { alignItems: 'center', gap: 2, paddingTop: 6 },
+  meetingStoryAction: { width: '100%', maxWidth: 252 },
+  skipStory: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 },
+  skipStoryLabel: { textDecorationLine: 'underline', textDecorationColor: '#fff0d280' },
   eyebrow: { color: gold, fontFamily: fonts.medium, fontSize: 12.5, letterSpacing: 1.6, textTransform: 'uppercase', textAlign: 'center',
     textShadowColor: '#0c1410d9', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   verseTitle: { color: cream, fontFamily: fonts.semibold, fontSize: 31, lineHeight: 38, textAlign: 'center',

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BibleReaderLink } from './BibleReader';
 import { getDevotionalById } from './daily';
 import { MomentTabs, type JournalEntry } from './DailyMoment';
 import { detailStyles } from './detailStyles';
@@ -16,10 +17,11 @@ export function MoodEntry({ label, onPress }: { label: string; onPress: () => vo
   );
 }
 
-export function MoodSupport({ lang, dateKey, journalEntries, onSaveNote }: {
+export function MoodSupport({ lang, dateKey, journalEntries, onReadVerse, onSaveNote }: {
   lang: Lang;
   dateKey: string;
   journalEntries: JournalEntry[];
+  onReadVerse: (reference: string) => void;
   onSaveNote: (text: string, mood: Mood) => Promise<void>;
 }) {
   const [mood, setMood] = useState<Mood | null>(null);
@@ -47,6 +49,7 @@ export function MoodSupport({ lang, dateKey, journalEntries, onSaveNote }: {
           <View style={detailStyles.card}>
             <Text accessibilityRole="header" style={detailStyles.eyebrow}>{panel.title}</Text>
             <Text style={styles.reading}>{panel.body}</Text>
+            {stage === 0 && <BibleReaderLink reference={panel.title} lang={lang} onRead={onReadVerse} />}
           </View>
           <MoodNote key={`${dateKey}-${mood}`} lang={lang} savedText={savedNote?.text}
             onSave={(text) => onSaveNote(text, mood)} />
@@ -85,13 +88,15 @@ function MoodNote({ lang, savedText, onSave }: {
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState<'idle' | 'saving' | 'error'>('idle');
+  const savePending = useRef(false);
   const t = strings[lang];
   const trimmed = draft.trim();
   const saving = status === 'saving';
   const disabled = !trimmed || saving;
 
   async function saveNote() {
-    if (disabled) return;
+    if (!trimmed || savePending.current) return;
+    savePending.current = true;
     setStatus('saving');
     try {
       await onSave(trimmed);
@@ -101,13 +106,15 @@ function MoodNote({ lang, savedText, onSave }: {
       Keyboard.dismiss();
     } catch {
       setStatus('error');
+    } finally {
+      savePending.current = false;
     }
   }
 
   if (savedText && !editing) {
     return (
       <View style={[detailStyles.card, styles.noteConfirmation]}>
-        <Text accessibilityLiveRegion="polite" style={styles.noteStatus}>{t.moodNoteSaved}</Text>
+        <Text accessibilityLiveRegion="polite" style={styles.noteStatus}>{t.journalSaved}</Text>
         <Pressable accessibilityRole="button" onPress={() => {
           setDraft(savedText);
           setEditing(true);
@@ -125,6 +132,7 @@ function MoodNote({ lang, savedText, onSave }: {
         accessibilityLabel={t.moodNote}
         value={draft}
         onChangeText={(text) => {
+          if (savePending.current) return;
           setDraft(text);
           setStatus('idle');
         }}
@@ -147,11 +155,11 @@ function MoodNote({ lang, savedText, onSave }: {
         )}
         <Pressable accessibilityRole="button" aria-busy={saving} disabled={disabled}
           onPress={saveNote} style={({ pressed }) => [styles.noteButton, disabled && styles.noteButtonDisabled, pressed && detailStyles.pressed]}>
-          <Text style={styles.noteButtonText}>{t.moodNoteSave}</Text>
+          <Text style={styles.noteButtonText}>{saving ? t.journalSaving : t.moodNoteSave}</Text>
         </Pressable>
       </View>
       {status === 'error' && (
-        <Text accessibilityLiveRegion="polite" style={styles.noteError}>{t.moodNoteError}</Text>
+        <Text accessibilityLiveRegion="polite" style={styles.noteError}>{t.journalSaveError}</Text>
       )}
     </View>
   );

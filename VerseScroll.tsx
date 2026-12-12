@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ImageSourcePropType, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import { BibleReaderLink } from './BibleReader';
 import { strings, type Lang } from './i18n';
 import { fonts } from './Plush';
 import type { DiscoverPosition } from './readingProgress';
@@ -35,6 +36,8 @@ export function VerseScroll({
   onCategoryChange,
   onCardChange,
   onToggleSave,
+  onReadVerse,
+  readerOpen,
   onClose,
 }: {
   savedIds: string[];
@@ -43,6 +46,8 @@ export function VerseScroll({
   onCategoryChange: (category: FeedCategory) => void;
   onCardChange: (category: FeedCategory, id: string) => void;
   onToggleSave: (id: string) => void;
+  onReadVerse: (reference: string) => void;
+  readerOpen: boolean;
   onClose: () => void;
 }) {
   const t = strings[lang];
@@ -61,7 +66,7 @@ export function VerseScroll({
   const cardWidth = Math.round(frameWidth * 0.82);
   const snapStep = cardWidth + cardGap;
   const sideInset = Math.round((frameWidth - cardWidth) / 2);
-  const cardHeight = Math.min(Math.max(height - top - bottom - (compact ? 195 : 220), 420), 560);
+  const cardHeight = Math.min(Math.max(height - top - bottom - (compact ? 215 : 240), 420), 560);
 
   const items = useMemo(
     () => getFeedItems(lang).filter((item) => item.category === category),
@@ -106,7 +111,7 @@ export function VerseScroll({
   }
 
   useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    if (readerOpen || Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight') goToIndex(safeIndex + 1);
       if (e.key === 'ArrowLeft') goToIndex(safeIndex - 1);
@@ -294,7 +299,7 @@ export function VerseScroll({
             <Text style={styles.arrowText}>›</Text>
           </Pressable>
         </View>
-        <Text style={styles.swipeHint}>{t.swipeHint}</Text>
+        {items[safeIndex] && <BibleReaderLink reference={items[safeIndex].reference} lang={lang} onRead={onReadVerse} onDark />}
       </View>
     </View>
   );
@@ -432,6 +437,5 @@ const styles = StyleSheet.create({
   dotsRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   dot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#fcf2d938' },
   dotActive: { width: 20, backgroundColor: '#ebc278' },
-  swipeHint: { color: '#fcf2d980', fontFamily: fonts.regular, fontSize: 12.5 },
   pressed: { opacity: 0.72 },
 });

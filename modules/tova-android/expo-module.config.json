@@ -1,6 +1,6 @@
 {
   "platforms": ["android"],
   "android": {
-    "modules": ["expo.modules.tovaandroid.TovaAndroidModule"]
+    "modules": ["expo.modules.tovaandroid.TovaAndroidModule", "expo.modules.tovaandroid.TovaBibleReaderModule"]
   }
 }
