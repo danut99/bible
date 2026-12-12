@@ -1,6 +1,7 @@
 import { Animated, Image, Platform, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 import Svg, { ClipPath, Defs, Ellipse, G, Image as SvgImage, Path, RadialGradient, Stop } from 'react-native-svg';
 
+// The crop and SVG coordinates use the original 1254 px canvas.
 const spriteSize = 1254;
 const decorativeSvgProps = Platform.OS === 'web' ? {} : { accessible: false as const };
 
@@ -12,7 +13,7 @@ const handArea = { left: 274, top: 487, width: 156, height: 169 };
 const handOutline = 'M 287 548 C 285 537 291 527 300 522 C 301 509 310 501 322 502 C 335 503 346 510 352 519 C 357 510 364 507 372 509 C 389 511 394 533 398 551 C 402 569 397 588 390 605 C 382 621 374 630 365 634 C 352 631 344 624 333 615 C 318 611 307 602 298 587 C 292 576 287 561 287 548 Z';
 const greetingUnderlay = require('./assets/onboarding/shepherd-greeting-underlay.webp');
 
-// Rectangles refer to the approved 1254 px source sprites. Each ear pivot is on its side of the hood.
+// Each ear pivot is on its side of the hood.
 const poses = {
   greeting: {
     open: require('./assets/onboarding/shepherd-greeting.webp'),

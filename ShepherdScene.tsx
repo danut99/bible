@@ -16,17 +16,17 @@ const periodBackdrops: Record<MomentKind, ImageSourcePropType> = {
   midday: require('./assets/onboarding/home-day.webp'),
   evening: require('./assets/onboarding/home-night.webp'),
 };
-const homeShepherd = require('./assets/onboarding/shepherd-home-v1.png');
-const firstLight = require('./assets/onboarding/creation-story-stage-dark-v1.png');
-const seaShepherd = require('./assets/onboarding/shepherd-sea-facing-v1.png');
+const homeShepherd = require('./assets/onboarding/shepherd-home-v1.webp');
+const firstLight = require('./assets/onboarding/creation-story-stage-dark-v1.webp');
+const seaShepherd = require('./assets/onboarding/shepherd-sea-facing-v1.webp');
 const facingShepherd = require('./assets/onboarding/shepherd-listening.webp');
 const shore = require('./assets/onboarding/shore.webp');
-const thirdDay = require('./assets/onboarding/creation-third-day-v1.png');
-const plants = require('./assets/onboarding/creation-vegetation-v1.png');
-const sun = require('./assets/onboarding/creation-day-four-v1.png');
-const night = require('./assets/onboarding/creation-day-four-night-v1.png');
-const creatures = require('./assets/onboarding/creation-day-five-v1.png');
-const people = require('./assets/onboarding/creation-day-six-v1.png');
+const thirdDay = require('./assets/onboarding/creation-third-day-v1.webp');
+const plants = require('./assets/onboarding/creation-vegetation-v1.webp');
+const sun = require('./assets/onboarding/creation-day-four-v1.webp');
+const night = require('./assets/onboarding/creation-day-four-night-v1.webp');
+const creatures = require('./assets/onboarding/creation-day-five-v1.webp');
+const people = require('./assets/onboarding/creation-day-six-v1.webp');
 const storyBackgrounds = { firstLight, shore: thirdDay, plants, sun, night, creatures, people, rest: homeBackdrop } as const;
 
 export const preloadSources: ImageSourcePropType[] = [
