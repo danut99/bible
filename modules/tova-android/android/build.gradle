@@ -1,3 +1,4 @@
+import kotlin.jvm.functions.Function1
 import org.gradle.api.file.FileSystemOperations
 import javax.inject.Inject
 
@@ -38,9 +39,9 @@ android {
 def artworkRoot = rootProject.file('../assets/onboarding')
 def artworkNames = ['home-morning.webp', 'home-day.webp', 'home-night.webp', 'shepherd-home-v1.webp']
 
-androidComponents.onVariants { variant ->
+androidComponents.onVariants(androidComponents.selector().all(), { variant ->
   def generator = tasks.register("generate${variant.name.capitalize()}TovaArtwork", GenerateTovaArtwork) {
     artwork.from(artworkNames.collect { name -> new File(artworkRoot, name) })
   }
-  variant.sources.res.addGeneratedSourceDirectory(generator) { task -> task.outputDirectory }
-}
+  variant.sources.res.addGeneratedSourceDirectory(generator, { task -> task.outputDirectory } as Function1)
+} as Action)
