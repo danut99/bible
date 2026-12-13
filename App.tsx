@@ -31,6 +31,7 @@ const onboardingKey = 'un-ragaz.opening-complete.v1';
 const quietShieldIntroKey = 'tova.quiet-shield-intro.v1';
 const dailyLogKey = 'tova.daily-log.v1';
 const savedVersesKey = 'tova.saved-verses.v1';
+const savedPrayersKey = 'tova.saved-prayers.v1';
 const goodThingsKey = 'tova.good-things.v1';
 const settingsKey = 'tova.settings.v1';
 const langKey = 'tova.lang.v1';
@@ -48,6 +49,9 @@ function Opening() {
   const [savedVerses, setSavedVerses] = useState<string[]>([]);
   const storedSavedVerses = useRef<string[]>([]);
   const savedVersesWrite = useRef<Promise<void>>(Promise.resolve());
+  const [savedPrayers, setSavedPrayers] = useState<string[]>([]);
+  const storedSavedPrayers = useRef<string[]>([]);
+  const savedPrayersWrite = useRef<Promise<void>>(Promise.resolve());
   const badges = useBadges();
   const [profileOpen, setProfileOpen] = useState(false);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
@@ -90,6 +94,7 @@ function Opening() {
   const todayKey = getDateKey(clock);
   const todayEntry = dailyLog[todayKey];
   const completedToday = momentKinds.some(kind => todayEntry?.[kind]);
+  const favoritesCount = savedVerses.length + savedPrayers.length;
   const headerTop = Math.max(12, top + 6);
   const showBadgeUnlock = ready && badges.pending.length > 0 && !bibleRequest && !showShieldIntro && !profileOpen;
 
@@ -174,7 +179,8 @@ function Opening() {
       AsyncStorage.getItem(readingProgressKey).catch(() => null),
       AsyncStorage.getItem(quietShieldIntroKey).catch(() => null),
       AsyncStorage.getItem(badgesKey).catch(() => null),
-    ]).then(([onboarded, rawLog, rawSaved, rawSettings, rawLang, rawGood, rawReading, shieldIntro, rawBadges]) => {
+      AsyncStorage.getItem(savedPrayersKey).catch(() => null),
+    ]).then(([onboarded, rawLog, rawSaved, rawSettings, rawLang, rawGood, rawReading, shieldIntro, rawBadges, rawPrayers]) => {
       if (!active) return;
       storedReadingProgress.current = readReadingProgress(rawReading);
       setReadingProgress(storedReadingProgress.current);
@@ -205,6 +211,17 @@ function Opening() {
           }
         } catch {
           // ignore malformed saved list
+        }
+      }
+      if (rawPrayers) {
+        try {
+          const parsed = JSON.parse(rawPrayers);
+          if (Array.isArray(parsed)) {
+            storedSavedPrayers.current = Array.from(new Set<string>(parsed.filter((id: unknown) => typeof id === 'string')));
+            setSavedPrayers(storedSavedPrayers.current);
+          }
+        } catch {
+          // Ignore a malformed saved list.
         }
       }
       if (rawSettings) {
@@ -367,6 +384,19 @@ function Opening() {
       .then(() => AsyncStorage.setItem(savedVersesKey, JSON.stringify(next)))
       .catch(() => undefined);
     if (!removing) badges.recordFavorites(next, lang);
+  }
+
+  function setPrayerSaved(id: string, saved: boolean) {
+    const write = savedPrayersWrite.current.then(async () => {
+      const previous = storedSavedPrayers.current;
+      if (previous.includes(id) === saved) return;
+      const next = saved ? [...previous, id] : previous.filter(item => item !== id);
+      await AsyncStorage.setItem(savedPrayersKey, JSON.stringify(next));
+      storedSavedPrayers.current = next;
+      setSavedPrayers(next);
+    });
+    savedPrayersWrite.current = write.catch(() => undefined);
+    return write;
   }
 
   function openBibleReference(reference: string) {
@@ -561,13 +591,13 @@ function Opening() {
                       <Svg width={15} height={15} viewBox="0 0 24 24">
                         <Path
                           d="M 12 20.4 C 12 20.4 4 14.9 4 9.2 C 4 6.4 6.2 4.3 8.8 4.3 C 10.4 4.3 11.4 5.1 12 6.2 C 12.6 5.1 13.6 4.3 15.2 4.3 C 17.8 4.3 20 6.4 20 9.2 C 20 14.9 12 20.4 12 20.4 Z"
-                          fill={savedVerses.length > 0 ? '#ebc278' : 'none'}
+                          fill={favoritesCount > 0 ? '#ebc278' : 'none'}
                           stroke="#f3e5c5"
                           strokeWidth="2"
                           strokeLinejoin="round"
                         />
                       </Svg>
-                      {savedVerses.length > 0 && <Text style={styles.headerBackText}>{savedVerses.length}</Text>}
+                      {favoritesCount > 0 && <Text style={styles.headerBackText}>{favoritesCount}</Text>}
                     </Pressable>
                     <AvatarButton lang={lang} expanded={profileOpen} onPress={() => setProfileOpen(true)} />
                   </View>
@@ -701,9 +731,11 @@ function Opening() {
                   devotional={activeDevotional}
                   stage={momentStage}
                   saved={savedVerses.includes(activeDevotional.id)}
+                  prayerSaved={savedPrayers.includes(activeDevotional.id)}
                   goodThing={activeMomentProgress?.goodThing ?? ''}
                   onGoodThingChange={(goodThing) => updateMomentProgress({ goodThing })}
                   onToggleSave={() => toggleSavedVerse(activeDevotional.id)}
+                  onPrayerSavedChange={(saved) => setPrayerSaved(activeDevotional.id, saved)}
                   onReadVerse={openBibleReference}
                   onStageChange={changeMomentStage}
                   onComplete={(goodThing) => completeMoment(momentKind, goodThing)}
@@ -713,9 +745,11 @@ function Opening() {
               {step === 'saved' && (
                 <SavedVersesView
                   savedIds={savedVerses}
+                  savedPrayerIds={savedPrayers}
                   journalEntries={journalEntries}
                   lang={lang}
                   onToggleSave={toggleSavedVerse}
+                  onPrayerSavedChange={setPrayerSaved}
                   onReadVerse={openBibleReference}
                   onReadContext={openBibleContext}
                   onAddGoodThing={addJournalEntry}

@@ -85,15 +85,84 @@ export function WeekLights({ log, lang }: { log: DailyLog; lang: Lang }) {
   );
 }
 
+function FavoritePill({ saved, label, accessibilityLabel, disabled, onPress }: {
+  saved: boolean;
+  label: string;
+  accessibilityLabel?: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.savePill, saved && styles.savePillActive, pressed && styles.timerButtonPressed]}
+    >
+      <Svg width={15} height={15} viewBox="0 0 24 24">
+        <Path
+          d="M 12 20.4 C 12 20.4 4 14.9 4 9.2 C 4 6.2 6.4 4.3 8.8 4.3 C 10.4 4.3 11.4 5.1 12 6.2 C 12.6 5.1 13.6 4.3 15.2 4.3 C 17.8 4.3 20 6.4 20 9.2 C 20 14.9 12 20.4 12 20.4 Z"
+          fill={saved ? '#b86820' : 'none'}
+          stroke={saved ? '#b86820' : '#8d6c3e'}
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+      </Svg>
+      <Text style={[styles.savePillText, saved && styles.savePillTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function PrayerFavorite({ lang, saved, showRemoveLabel, onChange }: {
+  lang: Lang;
+  saved: boolean;
+  showRemoveLabel?: boolean;
+  onChange: (saved: boolean) => Promise<void>;
+}) {
+  const t = strings[lang];
+  const [status, setStatus] = useState<'idle' | 'saving' | 'error'>('idle');
+  const pending = useRef(false);
+  const action = saved ? t.removeSavedPrayer : t.savePrayer;
+  const label = saved && !showRemoveLabel ? t.savedPrayer : action;
+
+  async function changeFavorite() {
+    if (pending.current) return;
+    pending.current = true;
+    setStatus('saving');
+    try {
+      await onChange(!saved);
+      setStatus('idle');
+    } catch {
+      setStatus('error');
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  return (
+    <View style={styles.prayerFavorite}>
+      <FavoritePill saved={saved} label={status === 'saving' ? t.journalSaving : label} accessibilityLabel={action}
+        disabled={status === 'saving'} onPress={changeFavorite} />
+      {status === 'error' && (
+        <Text accessibilityLiveRegion="polite" style={styles.journalSaveError}>{t.prayerFavoriteError}</Text>
+      )}
+    </View>
+  );
+}
+
 export function DailyMomentFlow({
   kind,
   lang,
   devotional,
   stage,
   saved,
+  prayerSaved,
   goodThing,
   onGoodThingChange,
   onToggleSave,
+  onPrayerSavedChange,
   onReadVerse,
   onStageChange,
   onComplete,
@@ -103,9 +172,11 @@ export function DailyMomentFlow({
   devotional: DailyDevotional;
   stage: 0 | 1 | 2;
   saved: boolean;
+  prayerSaved: boolean;
   goodThing: string;
   onGoodThingChange: (text: string) => void;
   onToggleSave: () => void;
+  onPrayerSavedChange: (saved: boolean) => Promise<void>;
   onReadVerse: (reference: string) => void;
   onStageChange: (next: 0 | 1 | 2) => void;
   onComplete: (goodThing?: string) => Promise<void>;
@@ -218,24 +289,7 @@ export function DailyMomentFlow({
               : lang === 'ro' ? `„${devotional.verse}”` : `“${devotional.verse}”`}</Text>
             <BibleReaderLink reference={devotional.reference} lang={lang} onRead={onReadVerse} />
             <View style={styles.pillRow}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={onToggleSave}
-                style={({ pressed }) => [styles.savePill, saved && styles.savePillActive, pressed && styles.timerButtonPressed]}
-              >
-                <Svg width={15} height={15} viewBox="0 0 24 24">
-                  <Path
-                    d="M 12 20.4 C 12 20.4 4 14.9 4 9.2 C 4 6.4 6.2 4.3 8.8 4.3 C 10.4 4.3 11.4 5.1 12 6.2 C 12.6 5.1 13.6 4.3 15.2 4.3 C 17.8 4.3 20 6.4 20 9.2 C 20 14.9 12 20.4 12 20.4 Z"
-                    fill={saved ? '#b86820' : 'none'}
-                    stroke={saved ? '#b86820' : '#8d6c3e'}
-                    strokeWidth="2"
-                    strokeLinejoin="round"
-                  />
-                </Svg>
-                <Text style={[styles.savePillText, saved && styles.savePillTextActive]}>
-                  {saved ? t.savedVerse : t.saveVerse}
-                </Text>
-              </Pressable>
+              <FavoritePill saved={saved} label={saved ? t.savedVerse : t.saveVerse} onPress={onToggleSave} />
 
               <Pressable
                 accessibilityRole="button"
@@ -279,6 +333,7 @@ export function DailyMomentFlow({
           <View style={styles.cardBody}>
             <Text style={styles.eyebrow}>{t.prayerEyebrow}</Text>
             <Text accessibilityRole="header" style={styles.prayerText}>{devotional.prayer}</Text>
+            <PrayerFavorite lang={lang} saved={prayerSaved} onChange={onPrayerSavedChange} />
 
             {kind === 'evening' && (
               <View style={styles.goodInputBox}>
@@ -356,9 +411,11 @@ type SavedEntry = { id: string; reference: string; title?: string; verse: string
 
 export function SavedVersesView({
   savedIds,
+  savedPrayerIds,
   journalEntries,
   lang,
   onToggleSave,
+  onPrayerSavedChange,
   onReadVerse,
   onReadContext,
   onAddGoodThing,
@@ -366,9 +423,11 @@ export function SavedVersesView({
   onBack,
 }: {
   savedIds: string[];
+  savedPrayerIds: string[];
   journalEntries: JournalEntry[];
   lang: Lang;
   onToggleSave: (id: string) => void;
+  onPrayerSavedChange: (id: string, saved: boolean) => Promise<void>;
   onReadVerse: (reference: string) => void;
   onReadContext: (reference: string, edition: string) => void;
   onAddGoodThing: (text: string) => Promise<void>;
@@ -376,7 +435,9 @@ export function SavedVersesView({
   onBack: () => void;
 }) {
   const t = strings[lang];
-  const [tab, setTab] = useState<'verses' | 'good'>('verses');
+  const [tab, setTab] = useState<'verses' | 'prayers' | 'good'>(() =>
+    savedIds.length === 0 && savedPrayerIds.length > 0 ? 'prayers' : 'verses'
+  );
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [newGood, setNewGood] = useState('');
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -394,6 +455,14 @@ export function SavedVersesView({
       return null;
     })
     .filter((item): item is SavedEntry => Boolean(item));
+  const prayers = savedPrayerIds.slice().reverse()
+    .map(id => getDevotionalById(id, lang))
+    .filter((item): item is DailyDevotional => Boolean(item));
+  const tabs = {
+    verses: { label: t.savedTabVerses, heading: t.savedLabel, count: items.length },
+    prayers: { label: t.savedTabPrayers, heading: t.savedPrayersLabel, count: prayers.length },
+    good: { label: t.savedTabGood, heading: t.savedTabGood, count: journalEntries.length },
+  };
 
   async function submitGood() {
     const trimmed = newGood.trim();
@@ -413,32 +482,24 @@ export function SavedVersesView({
 
   return (
     <View style={[detailStyles.wrap, styles.savedWrap]}>
-      <Text accessibilityRole="header" style={detailStyles.heading}>{tab === 'verses' ? t.savedLabel : t.savedTabGood}</Text>
+      <Text accessibilityRole="header" style={detailStyles.heading}>{tabs[tab].heading}</Text>
 
       <View style={styles.savedTabs} accessibilityRole="tablist">
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityState={{ selected: tab === 'verses' }}
-          onPress={() => setTab('verses')}
-          style={[styles.savedTabPill, tab === 'verses' && styles.savedTabPillActive]}
-        >
-          <Text style={[styles.savedTabText, tab === 'verses' && styles.savedTabTextActive]}>
-            {t.savedTabVerses}{items.length > 0 ? ` (${items.length})` : ''}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityState={{ selected: tab === 'good' }}
-          onPress={() => setTab('good')}
-          style={[styles.savedTabPill, tab === 'good' && styles.savedTabPillActive]}
-        >
-          <Text style={[styles.savedTabText, tab === 'good' && styles.savedTabTextActive]}>
-            {t.savedTabGood}{journalEntries.length > 0 ? ` (${journalEntries.length})` : ''}
-          </Text>
-        </Pressable>
+        {(['verses', 'prayers', 'good'] as const).map(key => {
+          const { label, count } = tabs[key];
+          const active = tab === key;
+          return (
+            <Pressable key={key} accessibilityRole="tab" aria-selected={active} onPress={() => setTab(key)}
+              style={[styles.savedTabPill, active && styles.savedTabPillActive]}>
+              <Text style={[styles.savedTabText, active && styles.savedTabTextActive]}>
+                {label}{count > 0 ? ` (${count})` : ''}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
-      {tab === 'verses' ? (
+      {tab === 'verses' && (
         items.length === 0 ? (
           <View style={styles.card}>
             <View style={styles.cardBody}>
@@ -508,7 +569,30 @@ export function SavedVersesView({
             ))}
           </View>
         )
-      ) : (
+      )}
+
+      {tab === 'prayers' && (
+        prayers.length === 0 ? (
+          <View style={styles.card}>
+            <View style={styles.cardBody}>
+              <Text style={styles.title}>{t.savedPrayersEmptyTitle}</Text>
+              <Text style={styles.bodyText}>{t.savedPrayersEmptyBody}</Text>
+            </View>
+          </View>
+        ) : (
+          <View style={styles.savedList}>
+            {prayers.map(item => (
+              <View key={item.id} style={styles.savedCard}>
+                <Text accessibilityRole="header" style={styles.savedTitle}>{item.title}</Text>
+                <Text style={styles.savedVerse}>{item.prayer}</Text>
+                <PrayerFavorite lang={lang} saved showRemoveLabel onChange={saved => onPrayerSavedChange(item.id, saved)} />
+              </View>
+            ))}
+          </View>
+        )
+      )}
+
+      {tab === 'good' && (
         <View style={styles.savedList}>
           <View style={styles.quickAddCard}>
             <View style={styles.quickAddRow}>
@@ -682,6 +766,7 @@ const styles = StyleSheet.create({
   verse: { color: '#47392b', fontFamily: fonts.medium, fontSize: 17.5, lineHeight: 25, textAlign: 'center' },
   bodyText: { color: '#4d4135', fontFamily: fonts.regular, fontSize: 16.5, lineHeight: 24, textAlign: 'center' },
   prayerText: { color: '#3b2f23', fontFamily: fonts.medium, fontSize: 16.5, lineHeight: 24, textAlign: 'center' },
+  prayerFavorite: { alignItems: 'center', gap: 4 },
   pillRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4 },
   savePill: {
     flexDirection: 'row',
@@ -750,6 +835,9 @@ const styles = StyleSheet.create({
   savedWrap: { paddingBottom: 14 },
   savedTabs: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    maxWidth: '100%',
     backgroundColor: '#1019147a',
     borderRadius: 18,
     padding: 4,
