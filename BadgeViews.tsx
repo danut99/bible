@@ -124,14 +124,16 @@ export function AvatarButton({ lang, expanded, hasNew, onPress }: {
   );
 }
 
-export function ProfileMenu({ lang, top, compact, hasNewBadges, onClose, onBadges, onSettings }: {
+export function ProfileMenu({ lang, top, compact, hasNewBadges, onClose, onBadges, onSettings, onParents, parentsActionLabel }: {
   lang: Lang;
   top: number;
   compact: boolean;
   hasNewBadges: boolean;
   onClose: () => void;
-  onBadges: () => void;
-  onSettings: () => void;
+  onBadges?: () => void;
+  onSettings?: () => void;
+  onParents?: () => void;
+  parentsActionLabel: string;
 }) {
   const t = strings[lang];
   return (
@@ -140,7 +142,7 @@ export function ProfileMenu({ lang, top, compact, hasNewBadges, onClose, onBadge
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
         <View pointerEvents="box-none" style={[styles.menuFrame, { paddingTop: top + 50, paddingHorizontal: compact ? 14 : 23 }]}>
           <View style={styles.menu} accessibilityViewIsModal aria-modal>
-            <Pressable accessibilityRole="button" accessibilityLabel={hasNewBadges ? `${t.myBadges}, ${t.newBadgesA11y}` : t.myBadges}
+            {onBadges && <Pressable accessibilityRole="button" accessibilityLabel={hasNewBadges ? `${t.myBadges}, ${t.newBadgesA11y}` : t.myBadges}
               onPress={onBadges} style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}>
               <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="#70573a" strokeWidth={1.7} strokeLinejoin="round">
                 <Circle cx="12" cy="9" r="5.5" />
@@ -148,15 +150,28 @@ export function ProfileMenu({ lang, top, compact, hasNewBadges, onClose, onBadge
               </Svg>
               <Text style={styles.menuLabel}>{t.myBadges}</Text>
               {hasNewBadges && <NewLabel lang={lang} />}
-            </Pressable>
-            <View style={detailStyles.divider} />
-            <Pressable accessibilityRole="button" onPress={onSettings} style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}>
+            </Pressable>}
+            {onBadges && onSettings && <View style={detailStyles.divider} />}
+            {onSettings && <Pressable accessibilityRole="button" onPress={onSettings} style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}>
               <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="#70573a" strokeWidth={1.7} strokeLinejoin="round">
                 <Circle cx="12" cy="12" r="3" />
                 <Path d="M10 3h4l.6 2.4 1.4.8 2.4-.7 2 3.5-1.7 1.8v1.7l1.7 1.8-2 3.5-2.4-.7-1.4.8L14 21h-4l-.6-2.4-1.4-.8-2.4.7-2-3.5 1.7-1.8v-1.7L3.6 9l2-3.5 2.4.7 1.4-.8z" />
               </Svg>
               <Text style={styles.menuLabel}>{t.settingsLabel}</Text>
-            </Pressable>
+            </Pressable>}
+            {onParents && (
+              <>
+                {(onBadges || onSettings) && <View style={detailStyles.divider} />}
+                <Pressable accessibilityRole="button" accessibilityLabel={parentsActionLabel} onPress={onParents} style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}>
+                  <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="#70573a" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
+                    <Circle cx="9" cy="8" r="3" />
+                    <Circle cx="17.5" cy="10" r="2.5" />
+                    <Path d="M3 19v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1m2-4h1a3 3 0 0 1 3 3v1" />
+                  </Svg>
+                  <Text style={styles.menuLabel}>{parentsActionLabel}</Text>
+                </Pressable>
+              </>
+            )}
           </View>
         </View>
       </View>

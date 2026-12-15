@@ -50,6 +50,7 @@
       android:paddingBottom="32dp">
 
       <TextView
+        android:id="@+id/tova_shield_heading_view"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="14dp"
@@ -61,6 +62,7 @@
         android:textSize="28sp" />
 
       <LinearLayout
+        android:id="@+id/tova_shield_quote"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/tova_shield_verse_background"
@@ -106,6 +108,7 @@
         android:textStyle="bold" />
 
       <TextView
+        android:id="@+id/tova_shield_reason"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"

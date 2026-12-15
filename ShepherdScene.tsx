@@ -11,10 +11,15 @@ export const sceneInk = '#111a15';
 const useNativeDriver = Platform.OS !== 'web';
 
 const homeBackdrop = require('./assets/onboarding/dawn.webp');
-const periodBackdrops: Record<MomentKind, ImageSourcePropType> = {
+export const periodBackdrops: Record<MomentKind, ImageSourcePropType> = {
   morning: require('./assets/onboarding/home-morning.webp'),
   midday: require('./assets/onboarding/home-day.webp'),
   evening: require('./assets/onboarding/home-night.webp'),
+};
+const winterBackdrops: Record<MomentKind, ImageSourcePropType> = {
+  morning: require('./assets/onboarding/home-winter-morning.webp'),
+  midday: require('./assets/onboarding/home-winter-day.webp'),
+  evening: require('./assets/onboarding/home-winter-evening.webp'),
 };
 const homeShepherd = require('./assets/onboarding/shepherd-home-v1.webp');
 const firstLight = require('./assets/onboarding/creation-story-stage-dark-v1.webp');
@@ -131,8 +136,8 @@ function handWave(wave: Animated.Value) {
   return Animated.sequence([move(wave, 1, 200), move(wave, 0.13, 205), move(wave, 0.87, 190), move(wave, 0, 245)]);
 }
 
-export function ShepherdScene({ scene, period, height, figureBottom, storyFigureBottom, reduceMotion }: {
-  scene: Scene; period: MomentKind; height: number; figureBottom: number; storyFigureBottom: number; reduceMotion: boolean;
+export function ShepherdScene({ scene, period, winter, height, figureBottom, storyFigureBottom, reduceMotion }: {
+  scene: Scene; period: MomentKind; winter: boolean; height: number; figureBottom: number; storyFigureBottom: number; reduceMotion: boolean;
 }) {
   const hasShepherd = scene === 'greet' || scene === 'listen';
   const listening = scene === 'listen';
@@ -293,10 +298,11 @@ export function ShepherdScene({ scene, period, height, figureBottom, storyFigure
     </Animated.View>
   );
 
-  const backdropSource = isHome || isDetail ? periodBackdrops[period]
-    : scene === 'eveningMoment' ? periodBackdrops.evening
-    : scene === 'moment' ? periodBackdrops.morning
-    : scene === 'middayMoment' ? periodBackdrops.midday
+  const backdrops = winter ? winterBackdrops : periodBackdrops;
+  const backdropSource = isHome || isDetail ? backdrops[period]
+    : scene === 'eveningMoment' ? backdrops.evening
+    : scene === 'moment' ? backdrops.morning
+    : scene === 'middayMoment' ? backdrops.midday
     : scene === 'greet' || scene === 'listen' ? shore
     : storyBackgrounds[scene];
   const homeSource = period === 'morning' ? seaShepherd : period === 'evening' ? facingShepherd : homeShepherd;
@@ -307,7 +313,7 @@ export function ShepherdScene({ scene, period, height, figureBottom, storyFigure
       <LinearGradient
         pointerEvents="none"
         colors={isHome
-          ? ['#101914d9', '#10191470', '#10191408', '#111a1569']
+          ? ['#101914d9', '#10191470', '#10191408', winter ? '#111a15a6' : '#111a1569']
           : isMoment || isDetail
             ? ['#101914b8', '#10191440', '#111a15b8', '#111a15f0']
             : ['#101914cf', '#10191416', '#10191408', '#111a1569']}

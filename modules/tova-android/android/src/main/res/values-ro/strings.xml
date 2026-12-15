@@ -11,4 +11,12 @@
   <string name="tova_shield_reference">Proverbele 4:23</string>
   <string name="tova_shield_open">Alege liniștea</string>
   <string name="tova_shield_unlock">Încheie momentul pentru a continua.</string>
+  <string name="tova_parents_overlay_title">E timpul pentru o pauză</string>
+  <string name="tova_parents_outside">Aplicația este în afara programului stabilit de părinte.</string>
+  <string name="tova_parents_exhausted">Ai folosit toate minutele. Bugetul se resetează pe %1$s.</string>
+  <string name="tova_parents_manual">Roagă părintele să confirme sarcina: %1$s</string>
+  <string name="tova_parents_family">Citiți împreună și roagă părintele să marcheze lectura ca terminată.</string>
+  <string name="tova_parents_activity">Încheie în Tova activitatea aleasă de părinte.</string>
+  <string name="tova_parents_moment">Încheie un răgaz în Tova pentru a debloca aplicația.</string>
+  <string name="tova_parents_open_task">Deschide sarcina în Tova</string>
 </resources>

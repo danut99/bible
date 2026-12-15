@@ -24,17 +24,19 @@ const NativeBibleText = requireOptionalNativeModule('TovaBibleReader')
   ? requireNativeView<BibleTextProps>('TovaBibleReader')
   : null;
 
-export default function BibleReadingText({ readings, lang, chapterIndex, textSize, onChapterChange, onRetry, onSave, onFullChapterRead }: {
+export default function BibleReadingText({ readings, lang, chapterIndex, textSize, onChapterChange, onRetry, canSave, onSave, onFullChapterRead }: {
   readings: BibleReading[];
   lang: Lang;
   chapterIndex: number | null;
   textSize: number;
   onChapterChange: (index: number | null) => Promise<void>;
   onRetry: () => Promise<void>;
+  canSave: boolean;
   onSave: (fragment: BibleFragment, note: string) => Promise<void>;
   onFullChapterRead: () => Promise<void>;
 }) {
   const t = strings[lang];
+  const chapterLabel = canSave ? t.readBibleChapter : t.readWholeBibleChapter;
   const [activeIndex, setActiveIndex] = useState(0);
   const [draft, setDraft] = useState<BibleFragment | null>(null);
   const [note, setNote] = useState('');
@@ -120,7 +122,7 @@ export default function BibleReadingText({ readings, lang, chapterIndex, textSiz
         )}
         <View style={styles.headingArea}>
           {chapterIndex === null && <Text style={styles.title} accessibilityRole="header">{heading}</Text>}
-          {!!displayVerses?.length && <Text style={styles.hint}>{NativeBibleText ? t.selectBibleText : t.bibleSelectUnavailable}</Text>}
+          {canSave && !!displayVerses?.length && <Text style={styles.hint}>{NativeBibleText ? t.selectBibleText : t.bibleSelectUnavailable}</Text>}
         </View>
         {displayVerses?.length ? (
           <>
@@ -128,7 +130,7 @@ export default function BibleReadingText({ readings, lang, chapterIndex, textSiz
               {NativeBibleText ? (
                 <NativeBibleText style={styles.content} verses={displayVerses}
                   focusVerse={focusVerse} focusThrough={focusThrough} textSize={textSize}
-                  saveLabel={t.saveA11y} onSaveSelection={({ nativeEvent }) => prepareSave(nativeEvent)}
+                  saveLabel={canSave ? t.saveA11y : ''} onSaveSelection={({ nativeEvent }) => { if (canSave) prepareSave(nativeEvent); }}
                   onContentHeight={({ nativeEvent }) => measure('text', nativeEvent.height)}
                   onReachEnd={reachedEnd} />
               ) : (
@@ -136,7 +138,7 @@ export default function BibleReadingText({ readings, lang, chapterIndex, textSiz
                   style={styles.content} contentContainerStyle={styles.fallbackContent}
                   onContentSizeChange={(_, height) => measure('text', height)}
                   onScroll={({ nativeEvent }) => checkFallbackEnd(nativeEvent)} scrollEventThrottle={250}>
-                  <Text selectable style={[styles.fallbackVerse, { fontSize: textSize, lineHeight: Math.round(textSize * 1.45) }]} onTextLayout={focusVerse ? ({ nativeEvent: { lines } }) => {
+                  <Text selectable={canSave} style={[styles.fallbackVerse, { fontSize: textSize, lineHeight: Math.round(textSize * 1.45) }]} onTextLayout={focusVerse ? ({ nativeEvent: { lines } }) => {
                     const line = lines.find(({ text }) => text.startsWith(`${focusVerse}  `));
                     if (line) requestAnimationFrame(() => fallbackScroll.current?.scrollTo({ y: line.y, animated: false }));
                   } : undefined}>
@@ -154,9 +156,9 @@ export default function BibleReadingText({ readings, lang, chapterIndex, textSiz
             </View>
             {!showingChapter && (
               <View style={styles.footer}>
-                <Pressable accessibilityRole="button" accessibilityLabel={t.readBibleChapter}
+                <Pressable accessibilityRole="button" accessibilityLabel={chapterLabel}
                   onPress={() => void onChapterChange(activeIndex)} style={[styles.link, styles.chapterButton]}>
-                  <Text style={styles.linkText}>{t.readBibleChapter}</Text>
+                  <Text style={styles.linkText}>{chapterLabel}</Text>
                   <Text aria-hidden style={styles.chapterArrow}>›</Text>
                 </Pressable>
               </View>
@@ -172,7 +174,7 @@ export default function BibleReadingText({ readings, lang, chapterIndex, textSiz
         )}
         {status === 'saved' && <Text accessibilityLiveRegion="polite" style={styles.confirmation}>{t.passageSaved}</Text>}
       </View>
-      {draft && (
+      {canSave && draft && (
         <View style={styles.scrim} accessibilityViewIsModal>
           <ScrollView style={styles.editor} contentContainerStyle={styles.editorContent} keyboardShouldPersistTaps="handled">
             <Text style={styles.title} accessibilityRole="header">{draft.reference}</Text>

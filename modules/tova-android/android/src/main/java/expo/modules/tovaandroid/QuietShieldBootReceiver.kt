@@ -8,7 +8,6 @@ import android.util.Log
 class QuietShieldBootReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     if (intent.action != Intent.ACTION_BOOT_COMPLETED ||
-      !context.tovaPreferences().getBoolean("shieldEnabled", false) ||
       !context.canStartShield()) return
 
     try {

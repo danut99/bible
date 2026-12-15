@@ -39,6 +39,11 @@ function formatShortDate(dateKey: string, lang: Lang) {
 const durations = [60, 120, 180] as const;
 const speechStartTimeoutMs = 12_000;
 
+function displayVerse(text: string, reference: string, lang: Lang) {
+  if (/ · (parafrazare|paraphrase)$/.test(reference)) return text;
+  return lang === 'ro' ? `„${text}”` : `“${text}”`;
+}
+
 export function MomentTabs({ stage, labels, onStageChange }: {
   stage: 0 | 1 | 2;
   labels: readonly [string, string, string];
@@ -71,23 +76,24 @@ function formatClock(totalSeconds: number) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export function WeekLights({ log, lang, today }: { log: DailyLog; lang: Lang; today: Date }) {
+export function WeekLights({ log, lang, today, calendarOnly = false }: { log: DailyLog; lang: Lang; today: Date; calendarOnly?: boolean }) {
   const t = strings[lang];
   const days = getWeekDays(lang, today);
   return (
-    <View style={styles.weekBar} accessibilityRole="summary">
+    <View style={[styles.weekBar, calendarOnly && styles.calendarBar]} accessibilityRole="summary">
       {days.map(({ key, label, date, isToday }) => {
-        const entry = log[key];
+        const entry = calendarOnly ? undefined : log[key];
         const count = [entry?.morning, entry?.midday, entry?.evening].filter(Boolean).length;
         const lit = count > 0;
         const multi = count >= 2;
         const dayName = date.toLocaleDateString(lang === 'ro' ? 'ro-RO' : 'en-US', { weekday: 'long' });
-        const a11yLabel = t.weekLightA11y
-          .replace('{day}', isToday ? `${dayName}, ${t.todayA11y}` : dayName)
-          .replace('{count}', String(count));
+        const dayLabel = isToday ? `${dayName}, ${t.todayA11y}` : dayName;
+        const a11yLabel = calendarOnly ? dayLabel : t.weekLightA11y
+          .replace('{day}', dayLabel).replace('{count}', String(count));
         return (
           <View key={key} style={styles.weekDay} accessible accessibilityLabel={a11yLabel}>
-            <View style={[styles.weekDot, lit && styles.weekDotLit, isToday && styles.weekDotToday]}>
+            <View style={[styles.weekDot, lit && styles.weekDotLit, isToday && styles.weekDotToday, calendarOnly && styles.calendarDot,
+              calendarOnly && isToday && styles.calendarDotToday]}>
               {multi && <View style={styles.weekDotCore} />}
             </View>
             <Text style={[styles.weekLabel, isToday && styles.weekLabelToday]}>{label}</Text>
@@ -283,7 +289,7 @@ export function DailyMomentFlow({
   onToggleSave: () => void;
   onPrayerSavedChange: (saved: boolean) => Promise<void>;
   onSaveReflection: (text: string) => Promise<void>;
-  onReadVerse: (reference: string) => void;
+  onReadVerse?: (reference: string) => void;
   onStageChange: (next: 0 | 1 | 2) => void;
   onComplete: (goodThing?: string) => Promise<void>;
   bellEnabled: boolean;
@@ -294,7 +300,8 @@ export function DailyMomentFlow({
   const [listening, setListening] = useState<'idle' | 'active' | 'error'>('idle');
   const speechRequest = useRef<{ queued: boolean; startupTimer: ReturnType<typeof setTimeout> } | null>(null);
   const pendingSpeechStop = useRef<Promise<void> | null>(null);
-  const verseImage = useVerseImageShare(lang);
+  const verseImage = useVerseImageShare();
+  const verse = displayVerse(devotional.verse, devotional.reference, lang);
   const [selectedSeconds, setSelectedSeconds] = useState<number>(60);
   const [remaining, setRemaining] = useState<number>(60);
   const [running, setRunning] = useState(false);
@@ -316,12 +323,6 @@ export function DailyMomentFlow({
     } finally {
       finishPending.current = false;
     }
-  }
-
-  async function handleImageShare() {
-    const quoted = !/ · (parafrazare|paraphrase)$/.test(devotional.reference);
-    const result = await verseImage.share({ text: devotional.verse, reference: devotional.reference, quoted });
-    if (result === 'failed') await handleShare();
   }
 
   function stageText() {
@@ -431,10 +432,7 @@ export function DailyMomentFlow({
   }, [remaining, bellEnabled, bell]);
 
   async function handleShare() {
-    const quoted = / · (parafrazare|paraphrase)$/.test(devotional.reference)
-      ? devotional.verse
-      : lang === 'ro' ? `„${devotional.verse}”` : `“${devotional.verse}”`;
-    const result = await shareText(formatShareMessage({ text: quoted, reference: devotional.reference }));
+    const result = await shareText(formatShareMessage({ text: verse, reference: devotional.reference }));
     if (result === 'copied') {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
@@ -512,12 +510,27 @@ export function DailyMomentFlow({
           <View style={styles.cardBody}>
             <Text style={styles.eyebrow}>{periodLabel} · {devotional.reference}</Text>
             <Text accessibilityRole="header" style={styles.title}>{devotional.title}</Text>
-            <Text style={styles.verse}>{/ · (parafrazare|paraphrase)$/.test(devotional.reference)
-              ? devotional.verse
-              : lang === 'ro' ? `„${devotional.verse}”` : `“${devotional.verse}”`}</Text>
-            <BibleReaderLink reference={devotional.reference} lang={lang} onRead={onReadVerse} />
+            <Text style={styles.verse}>{verse}</Text>
+            {onReadVerse && <BibleReaderLink reference={devotional.reference} lang={lang} onRead={onReadVerse} />}
             <View style={styles.pillRow}>
               <FavoritePill saved={saved} label={saved ? t.savedVerse : t.saveVerse} onPress={onToggleSave} />
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.shareImageA11y}
+                accessibilityState={{ busy: verseImage.busy }}
+                disabled={verseImage.busy}
+                onPress={() => void verseImage.share({ title: devotional.title, text: verse,
+                  reference: devotional.reference, period: kind })}
+                style={({ pressed }) => [styles.savePill, styles.savePillActive,
+                  (pressed || verseImage.busy) && styles.timerButtonPressed]}
+              >
+                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#8f4f15" strokeWidth={2}
+                  strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M 4 5 H 20 V 19 H 4 Z M 4 16 L 9 11 L 13 15 L 16 12 L 20 16 M 15.5 8.5 H 15.6" />
+                </Svg>
+                <Text style={[styles.savePillText, styles.savePillTextActive]}>{t.shareImageBtn}</Text>
+              </Pressable>
 
               <Pressable
                 accessibilityRole="button"
@@ -536,25 +549,15 @@ export function DailyMomentFlow({
                   />
                 </Svg>
                 <Text style={[styles.savePillText, copied && styles.savePillTextActive]}>
-                  {copied ? t.copiedBtn : t.shareBtn}
+                  {copied ? t.copiedBtn : t.shareTextBtn}
                 </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t.shareImageA11y}
-                onPress={() => void handleImageShare()}
-                style={({ pressed }) => [styles.savePill, pressed && styles.timerButtonPressed]}
-              >
-                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#8d6c3e" strokeWidth={2}
-                  strokeLinecap="round" strokeLinejoin="round">
-                  <Path d="M 4 5 H 20 V 19 H 4 Z M 4 16 L 9 11 L 13 15 L 16 12 L 20 16 M 15.5 8.5 H 15.6" />
-                </Svg>
-                <Text style={styles.savePillText}>{t.shareImageBtn}</Text>
               </Pressable>
 
               <ListenPill lang={lang} speaking={listening === 'active'} onPress={toggleListening} />
             </View>
+            {verseImage.failed && (
+              <Text accessibilityLiveRegion="polite" style={styles.shareImageError}>{t.shareImageError}</Text>
+            )}
           </View>
         )}
 
@@ -701,7 +704,7 @@ export function SavedVersesView({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const query = normalizeSearch(search.trim());
-  const verseImage = useVerseImageShare(lang);
+  const verseImage = useVerseImageShare();
   const [newGood, setNewGood] = useState('');
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const savePending = useRef(false);
@@ -776,6 +779,9 @@ export function SavedVersesView({
       </View>
 
       {verseImage.element}
+      {tab === 'verses' && verseImage.failed && (
+        <Text accessibilityLiveRegion="polite" style={styles.listeningError}>{t.shareImageError}</Text>
+      )}
 
       {tabs[tab].count > 1 && (
         <TextInput
@@ -840,9 +846,10 @@ export function SavedVersesView({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={t.shareImageA11y}
+                      disabled={verseImage.busy}
                       hitSlop={10}
-                      onPress={() => void verseImage.share({ text: item.verse, reference: item.reference,
-                        quoted: !/ · (parafrazare|paraphrase)$/.test(item.reference) })}
+                      onPress={() => void verseImage.share({ title: item.title, reference: item.reference,
+                        text: displayVerse(item.verse, item.reference, lang) })}
                       style={({ pressed }) => [styles.unsaveBtn, pressed && styles.timerButtonPressed]}
                     >
                       <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#8d6c3e" strokeWidth={2}
@@ -1020,6 +1027,9 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   weekDay: { alignItems: 'center', gap: 4 },
+  calendarBar: { marginTop: 1, paddingHorizontal: 15, paddingVertical: 7, gap: 13, backgroundColor: '#253020a8' },
+  calendarDot: { width: 9, height: 9, borderRadius: 5 },
+  calendarDotToday: { backgroundColor: '#ebc278', borderColor: '#ffe9b6', borderWidth: 1 },
   weekDot: {
     width: 14,
     height: 14,
@@ -1083,6 +1093,7 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '45deg' }],
   },
   cardBody: { alignItems: 'center', gap: 10 },
+  shareImageError: { textAlign: 'center', color: '#9a4326', fontFamily: fonts.medium, fontSize: 14 },
   listeningError: { marginTop: 10, textAlign: 'center', color: '#9a4326', fontFamily: fonts.medium, fontSize: 14 },
   eyebrow: {
     color: '#80602f',

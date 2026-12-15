@@ -71,7 +71,7 @@ internal class TovaBibleTextView(context: Context, appContext: AppContext) : Exp
     setLineSpacing(dp(4).toFloat(), 1.1f)
     setPadding(dp(18), dp(12), dp(18), dp(24))
     customSelectionActionModeCallback = object : ActionMode.Callback {
-      override fun onCreateActionMode(mode: ActionMode, menu: Menu) = true
+      override fun onCreateActionMode(mode: ActionMode, menu: Menu) = saveLabel.isNotEmpty()
 
       override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
         if (menu.findItem(SAVE_SELECTION) != null) return false

@@ -5,9 +5,10 @@ export const readerTextSizes = [16, 18, 20, 23, 26] as const;
 export type Preferences = {
   bell: boolean;
   readerTextSize: number;
+  winterDecor: boolean;
 };
 
-export const defaultPreferences: Preferences = { bell: true, readerTextSize: 20 };
+export const defaultPreferences: Preferences = { bell: true, readerTextSize: 20, winterDecor: true };
 
 export function readPreferences(raw: string | null): Preferences {
   try {
@@ -15,6 +16,7 @@ export function readPreferences(raw: string | null): Preferences {
     return {
       bell: typeof stored?.bell === 'boolean' ? stored.bell : defaultPreferences.bell,
       readerTextSize: readerTextSizes.find(size => size === stored?.readerTextSize) ?? defaultPreferences.readerTextSize,
+      winterDecor: typeof stored?.winterDecor === 'boolean' ? stored.winterDecor : defaultPreferences.winterDecor,
     };
   } catch {
     return defaultPreferences;

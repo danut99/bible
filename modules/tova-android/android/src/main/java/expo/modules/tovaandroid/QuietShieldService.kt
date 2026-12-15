@@ -8,7 +8,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
@@ -16,12 +19,17 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.ImageView
+import android.widget.TextView
+import java.text.DateFormat
+import java.util.Date
+import kotlin.math.abs
 
 class QuietShieldService : Service() {
   private val handler = Handler(Looper.getMainLooper())
@@ -32,47 +40,87 @@ class QuietShieldService : Service() {
   private var foregroundPackage: String? = null
   private var foregroundClass: String? = null
   private var lastCheckedAt = 0L
+  private var lastElapsed = 0L
+  private var charging: ParentsRules.External? = null
+  private var canPause = emptySet<String>()
+  private var lastParental = emptySet<String>()
+  private var checkedPackagesAt = 0L
   private var overlay: View? = null
+  private var overlayKey: String? = null
+
+  private val screenEvents = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      handler.removeCallbacks(checkApps)
+      handler.post(checkApps)
+    }
+  }
 
   private val checkApps = object : Runnable {
     override fun run() {
-      val selected = selectedShieldPackages()
+      val quiet = activeQuietShieldPackages()
+      val parental = ParentsRules.externalPackages(this@QuietShieldService)
+      val selected = quiet + parental
       if (selected.isEmpty() || !hasUsageAccess() || !Settings.canDrawOverlays(this@QuietShieldService)) {
         stopSelf()
         return
       }
 
       val now = System.currentTimeMillis()
-      val finished = currentMomentCompleted()
-      val canMonitor = !finished && power.isInteractive && !keyguard.isKeyguardLocked
-      if (canMonitor) {
-        try {
-          readForegroundApp(now)
-          val activePackage = foregroundPackage
-          if (activePackage != null && activePackage in selected) showOverlay() else hideOverlay()
-        } catch (_: SecurityException) {
-          stopSelf()
-          return
-        } catch (_: WindowManager.BadTokenException) {
-          stopSelf()
-          return
+      val elapsed = SystemClock.elapsedRealtime()
+      val interactive = power.isInteractive && !keyguard.isKeyguardLocked
+      val clockStable = lastCheckedAt > 0 && abs(now - lastCheckedAt - (elapsed - lastElapsed)) < 2_000
+      try {
+        if (parental.isNotEmpty() && (parental != lastParental || elapsed >= checkedPackagesAt)) {
+          canPause = parentsApps().keys
+          checkedPackagesAt = elapsed + 10_000
         }
-      } else {
-        foregroundPackage = null
-        foregroundClass = null
-        hideOverlay()
+        lastParental = parental
+        val previous = charging
+        val duration = readForegroundApp(now, clockStable,
+          if (previous != null && interactive) parental.intersect(canPause) else emptySet(),
+          minOf(now, previous?.closes ?: now))
+        if (previous != null && interactive && clockStable) {
+          val bounded = minOf(duration, (elapsed - lastElapsed).coerceIn(0, 2_000))
+          ParentsRules.chargeExternal(this@QuietShieldService, previous, bounded, lastCheckedAt)
+        }
+        val activePackage = foregroundPackage
+        val rule = if (interactive && parental.isNotEmpty()) ParentsRules.external(this@QuietShieldService, now) else null
+        when {
+          !interactive || activePackage == null -> hideOverlay()
+          activePackage in parental && activePackage in canPause && rule != null -> {
+            when (rule.status) {
+              "outside", "task", "exhausted" -> showOverlay(rule)
+              else -> hideOverlay()
+            }
+          }
+          activePackage in quiet && !currentMomentCompleted() && ParentsRules.quietMomentAvailable(this@QuietShieldService, now) -> showOverlay()
+          else -> hideOverlay()
+        }
+        charging = rule?.takeIf { it.status == "allowed" && overlay == null }
+      } catch (_: SecurityException) {
+        stopSelf()
+        return
+      } catch (_: WindowManager.BadTokenException) {
+        stopSelf()
+        return
       }
 
       lastCheckedAt = now
-      handler.postDelayed(this, when {
-        canMonitor -> 650L
-        finished -> 15_000L
-        else -> 2_000L
-      })
+      lastElapsed = elapsed
+      handler.postDelayed(this, if (interactive) 650L else 2_000L)
     }
   }
 
   override fun onBind(intent: Intent?): IBinder? = null
+
+  override fun onCreate() {
+    super.onCreate()
+    registerReceiver(screenEvents, IntentFilter().apply {
+      addAction(Intent.ACTION_SCREEN_OFF)
+      addAction(Intent.ACTION_SCREEN_ON)
+      addAction(Intent.ACTION_USER_PRESENT)
+    })
+  }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val notification = createNotification()
@@ -89,17 +137,36 @@ class QuietShieldService : Service() {
 
   override fun onDestroy() {
     handler.removeCallbacks(checkApps)
+    unregisterReceiver(screenEvents)
     hideOverlay()
     running = false
     super.onDestroy()
   }
 
-  private fun readForegroundApp(now: Long) {
-    val begin = if (lastCheckedAt > 0 && lastCheckedAt < now) lastCheckedAt else now - 2_000
-    val events = usage.queryEvents(begin, now) ?: return
+  private fun readForegroundApp(now: Long, clockStable: Boolean, billable: Set<String>, cutoff: Long): Long {
+    val begin = if (clockStable) lastCheckedAt else now - 60 * 60_000
+    if (!clockStable) {
+      foregroundPackage = null
+      foregroundClass = null
+    }
+    val events = usage.queryEvents(begin, now) ?: run {
+      foregroundPackage = null
+      foregroundClass = null
+      return 0
+    }
+    var segmentStart = begin
+    var duration = 0L
+    var interactive = clockStable
+    fun countUntil(time: Long) {
+      if (interactive && foregroundPackage in billable) {
+        duration += (minOf(time, cutoff) - segmentStart).coerceAtLeast(0)
+      }
+      segmentStart = time
+    }
     val event = UsageEvents.Event()
     while (events.hasNextEvent()) {
       if (!events.getNextEvent(event)) break
+      countUntil(event.timeStamp)
       when (event.eventType) {
         UsageEvents.Event.ACTIVITY_RESUMED -> {
           foregroundPackage = event.packageName
@@ -111,8 +178,12 @@ class QuietShieldService : Service() {
             foregroundClass = null
           }
         }
+        UsageEvents.Event.SCREEN_NON_INTERACTIVE, UsageEvents.Event.KEYGUARD_SHOWN -> interactive = false
+        UsageEvents.Event.SCREEN_INTERACTIVE, UsageEvents.Event.KEYGUARD_HIDDEN -> interactive = clockStable
       }
     }
+    countUntil(now)
+    return duration
   }
 
   private fun createNotification(): Notification {
@@ -140,14 +211,41 @@ class QuietShieldService : Service() {
       .build()
   }
 
-  private fun showOverlay() {
-    if (overlay != null) return
-    val view = LayoutInflater.from(tovaLanguage()).inflate(R.layout.tova_shield_overlay, null)
+  private fun showOverlay(parent: ParentsRules.External? = null) {
+    val localized = tovaLanguage()
+    val key = "${parent?.status}:${parent?.task}:${parent?.title}:${parent?.reset}:${localized.resources.configuration.locales[0]}"
+    if (overlayKey == key && overlay != null) return
+    hideOverlay()
+    val view = LayoutInflater.from(localized).inflate(R.layout.tova_shield_overlay, null)
     view.findViewById<ImageView>(R.id.tova_shield_scenery).setImageResource(currentScenery())
-    view.findViewById<Button>(R.id.tova_shield_open).setOnClickListener {
-      tovaIntent("moment/current")?.let { intent ->
-        val prefs = tovaPreferences()
-        prefs.edit().putInt("stillnessChoices", prefs.getInt("stillnessChoices", 0) + 1).apply()
+    val button = view.findViewById<Button>(R.id.tova_shield_open)
+    if (parent != null) {
+      view.findViewById<View>(R.id.tova_shield_quote).visibility = View.GONE
+      view.findViewById<TextView>(R.id.tova_shield_heading_view).setText(R.string.tova_parents_overlay_title)
+      val reason = when (parent.status) {
+        "outside" -> localized.getString(R.string.tova_parents_outside)
+        "exhausted" -> {
+          val reset = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT,
+            localized.resources.configuration.locales[0]).format(Date(parent.reset))
+          localized.getString(R.string.tova_parents_exhausted, reset)
+        }
+        else -> when (parent.task) {
+          "manual" -> localized.getString(R.string.tova_parents_manual, parent.title)
+          "family" -> localized.getString(R.string.tova_parents_family)
+          "activity" -> localized.getString(R.string.tova_parents_activity)
+          else -> localized.getString(R.string.tova_parents_moment)
+        }
+      }
+      view.findViewById<TextView>(R.id.tova_shield_reason).text = reason
+      if (parent.status == "task" && parent.task != "manual") button.setText(R.string.tova_parents_open_task)
+      else button.visibility = View.GONE
+    }
+    button.setOnClickListener {
+      tovaIntent(if (parent != null) "parents/task" else "moment/current")?.let { intent ->
+        if (parent == null) {
+          val prefs = tovaPreferences()
+          prefs.edit().putInt("stillnessChoices", prefs.getInt("stillnessChoices", 0) + 1).apply()
+        }
         startActivity(intent)
         foregroundPackage = null
         foregroundClass = null
@@ -163,11 +261,13 @@ class QuietShieldService : Service() {
     )
     windows.addView(view, params)
     overlay = view
+    overlayKey = key
   }
 
   private fun hideOverlay() {
     val view = overlay ?: return
     overlay = null
+    overlayKey = null
     if (view.isAttachedToWindow) windows.removeView(view)
   }
 

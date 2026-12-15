@@ -47,8 +47,13 @@ internal fun Context.hasUsageAccess(): Boolean {
     AppOpsManager.MODE_ALLOWED
 }
 
-internal fun Context.canStartShield(): Boolean =
-  selectedShieldPackages().any { packageManager.getLaunchIntentForPackage(it) != null } &&
+internal fun Context.activeQuietShieldPackages(): Set<String> =
+  if (tovaPreferences().getBoolean("shieldEnabled", false)) selectedShieldPackages() else emptySet()
+
+internal fun Context.monitoredPackages(): Set<String> = activeQuietShieldPackages() + ParentsRules.externalPackages(this)
+
+internal fun Context.canStartShield(packages: Set<String> = monitoredPackages()): Boolean =
+  packages.any { packageManager.getLaunchIntentForPackage(it) != null } &&
     hasUsageAccess() && Settings.canDrawOverlays(this)
 
 internal fun Context.startShieldService() {

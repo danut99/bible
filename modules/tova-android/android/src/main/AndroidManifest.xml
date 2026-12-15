@@ -6,6 +6,18 @@
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
   <queries>
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.HOME" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.DIAL" />
+      <data android:scheme="tel" />
+    </intent>
     <package android:name="com.facebook.katana" />
     <package android:name="com.instagram.android" />
     <package android:name="com.zhiliaoapp.musically" />
@@ -50,7 +62,7 @@
       android:foregroundServiceType="specialUse">
       <property
         android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-        android:value="User-enabled focus sessions that cover selected apps until the daily reflection is complete" />
+        android:value="User-enabled focus sessions and local parental rules that pause selected apps during setup, outside schedules or when a foreground-time budget is exhausted" />
     </service>
   </application>
 </manifest>

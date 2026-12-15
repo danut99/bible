@@ -33,6 +33,8 @@ export function VerseScroll({
   savedIds,
   lang,
   position,
+  childItems,
+  childBibleLinkLabel,
   onCategoryChange,
   onCardChange,
   onViewParable,
@@ -44,6 +46,8 @@ export function VerseScroll({
   savedIds: string[];
   lang: Lang;
   position: DiscoverPosition;
+  childItems?: FeedItem[];
+  childBibleLinkLabel?: string;
   onCategoryChange: (category: FeedCategory) => void;
   onCardChange: (category: FeedCategory, id: string) => void;
   onViewParable: (id: string) => void;
@@ -53,7 +57,13 @@ export function VerseScroll({
   onClose: () => void;
 }) {
   const t = strings[lang];
-  const { category, cards } = position;
+  const { cards } = position;
+  const visibleCategories = childItems
+    ? categoryFilters.filter(filter => childItems.some(item => item.category === filter.id))
+    : categoryFilters;
+  const category = visibleCategories.some(filter => filter.id === position.category)
+    ? position.category : visibleCategories[0]?.id ?? 'character';
+  const childCatalog = !!childItems;
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const listRef = useRef<FlatList<FeedItem>>(null);
   const webScrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -71,8 +81,8 @@ export function VerseScroll({
   const cardHeight = Math.min(Math.max(height - top - bottom - (compact ? 215 : 240), 420), 560);
 
   const items = useMemo(
-    () => getFeedItems(lang).filter((item) => item.category === category),
-    [category, lang]
+    () => (childItems ?? getFeedItems(lang)).filter((item) => item.category === category),
+    [category, childItems, lang]
   );
 
   const safeIndex = Math.max(0, items.findIndex(item => item.id === cards[category]));
@@ -148,7 +158,7 @@ export function VerseScroll({
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          {categoryFilters.map((f) => {
+          {visibleCategories.map((f) => {
             const active = category === f.id;
             return (
               <Pressable
@@ -161,7 +171,9 @@ export function VerseScroll({
                   }}
                 style={[styles.filterChip, active && styles.filterChipActive]}
               >
-                <Text style={[styles.filterText, active && styles.filterTextActive]}>{t.categories[f.id]}</Text>
+                <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                  {childCatalog && f.id === 'character' ? lang === 'ro' ? 'Învățături' : 'Teachings' : t.categories[f.id]}
+                </Text>
               </Pressable>
             );
           })}
@@ -200,15 +212,15 @@ export function VerseScroll({
                 />
 
                 <View style={styles.posterTop}>
-                  <View style={styles.refPill}>
+                  {!childCatalog && <View style={styles.refPill}>
                     <Text style={styles.refText}>{item.reference}</Text>
-                  </View>
+                  </View>}
                   <View style={styles.posterTopActions}>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={t.shareA11y}
                       onPress={async () => {
-                        const res = await shareText(formatShareMessage({ title: item.title, text: item.body, reference: item.reference }));
+                        const res = await shareText(formatShareMessage({ title: item.title, text: item.body, reference: childCatalog ? '' : item.reference }));
                         if (res === 'copied') {
                           setCopiedId(item.id);
                           setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1800);
@@ -232,7 +244,7 @@ export function VerseScroll({
                         </Svg>
                       )}
                     </Pressable>
-                    <Pressable
+                    {!childCatalog && <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={saved ? t.removeFavoriteA11y : t.saveA11y}
                       onPress={() => onToggleSave(item.id)}
@@ -248,7 +260,7 @@ export function VerseScroll({
                           strokeLinejoin="round"
                         />
                       </Svg>
-                    </Pressable>
+                    </Pressable>}
                   </View>
                 </View>
 
@@ -307,7 +319,8 @@ export function VerseScroll({
             <Text style={styles.arrowText}>›</Text>
           </Pressable>
         </View>
-        {items[safeIndex] && <BibleReaderLink reference={items[safeIndex].reference} lang={lang} onRead={onReadVerse} onDark />}
+        {(!childCatalog || childBibleLinkLabel) && items[safeIndex] &&
+          <BibleReaderLink reference={items[safeIndex].reference} lang={lang} onRead={onReadVerse} label={childBibleLinkLabel} onDark />}
       </View>
     </View>
   );

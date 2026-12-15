@@ -1,53 +1,47 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { Image, PixelRatio, Platform, StyleSheet, Text, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
-import { getCurrentPeriod } from './daily';
-import type { Lang } from './i18n';
+import { getCurrentPeriod, type MomentKind } from './daily';
 import { fonts } from './Plush';
+import { periodBackdrops } from './ShepherdScene';
 
-// Paraphrased verses keep their marker in the reference and are shown without quotation marks.
-type VerseCard = { text: string; reference: string; quoted?: boolean };
-
-const backdrops = {
-  morning: require('./assets/onboarding/home-morning.webp'),
-  midday: require('./assets/onboarding/home-day.webp'),
-  evening: require('./assets/onboarding/home-night.webp'),
-};
+type VerseCard = { title?: string; text: string; reference: string; period?: MomentKind };
 
 const cardWidth = 360;
 const cardHeight = 450;
+const exportScale = 3;
 
-// Renders the verse off screen on the Tova scenery, captures it as a 1080 × 1350 image and opens the share sheet.
-// It resolves 'failed' when sharing an image is not possible, so callers can fall back to sharing text.
-export function useVerseImageShare(lang: Lang): { element: ReactNode; share: (card: VerseCard) => Promise<'shared' | 'failed'> } {
-  const [card, setCard] = useState<VerseCard | null>(null);
+export function useVerseImageShare() {
+  const [card, setCard] = useState<(VerseCard & { period: MomentKind }) | null>(null);
+  const [failed, setFailed] = useState(false);
   const view = useRef<ComponentRef<typeof View>>(null);
-  const ready = useRef<(() => void) | null>(null);
-  const busy = useRef(false);
+  const imageLoaded = useRef<((loaded: boolean) => void) | null>(null);
 
-  async function share(next: VerseCard): Promise<'shared' | 'failed'> {
-    if (busy.current) return 'failed';
-    busy.current = true;
+  async function share(next: VerseCard) {
+    if (imageLoaded.current) return;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    setFailed(false);
     try {
       const loaded = new Promise<void>((resolve, reject) => {
-        ready.current = resolve;
-        setTimeout(() => reject(new Error('Share card did not load')), 5000);
+        imageLoaded.current = (ok) => {
+          clearTimeout(timeout);
+          if (ok) resolve();
+          else reject(new Error('Share card background did not load'));
+        };
+        timeout = setTimeout(() => imageLoaded.current?.(false), 5000);
       });
-      setCard(next);
+      setCard({ ...next, period: next.period ?? getCurrentPeriod() });
       await loaded;
-      // Give the card one more frame so its text is drawn before the capture.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const uri = await captureRef(view, {
-        format: 'png', width: 1080, height: 1350, result: Platform.OS === 'web' ? 'data-uri' : 'tmpfile',
-      });
-      return await openShareSheet(uri, next.reference);
+      const uri = await captureCard(view.current);
+      await openShareSheet(uri, next.reference);
     } catch (error) {
       console.error('Could not share the verse image', error);
-      return 'failed';
+      setFailed(true);
     } finally {
-      ready.current = null;
-      busy.current = false;
+      clearTimeout(timeout);
+      imageLoaded.current = null;
       setCard(null);
     }
   }
@@ -55,46 +49,72 @@ export function useVerseImageShare(lang: Lang): { element: ReactNode; share: (ca
   const element = card && (
     <View pointerEvents="none" style={styles.offscreen} aria-hidden>
       <View ref={view} collapsable={false} style={styles.card}>
-        <Image source={backdrops[getCurrentPeriod()]} resizeMode="cover" style={StyleSheet.absoluteFill}
-          onLoad={() => ready.current?.()} />
-        <LinearGradient colors={['#0b130f33', '#0b130f1a', '#0b130fb3', '#0b130fe6']} locations={[0, 0.3, 0.62, 1]}
+        <Image source={periodBackdrops[card.period]} resizeMode="cover" style={styles.backdrop}
+          onLoad={() => imageLoaded.current?.(true)} onError={() => imageLoaded.current?.(false)} />
+        <LinearGradient colors={['#0b130f55', '#0b130f00', '#0b130f77']} locations={[0, 0.42, 1]}
           style={StyleSheet.absoluteFill} />
-        <Text style={styles.brand}>Tova</Text>
+        <Text allowFontScaling={false} style={styles.brand}>Tova</Text>
         <View style={styles.body}>
-          <Text style={[styles.verse, card.text.length > 180 && styles.verseLong]}>
-            {card.quoted === false ? card.text : lang === 'ro' ? `„${card.text}”` : `“${card.text}”`}
+          <Text allowFontScaling={false} style={styles.reference}>{card.reference}</Text>
+          {card.title && <Text allowFontScaling={false} style={styles.title}>{card.title}</Text>}
+          <Text allowFontScaling={false} style={[styles.verse, card.text.length > 180 && styles.verseLong]}>
+            {card.text}
           </Text>
-          <Text style={styles.reference}>{card.reference}</Text>
         </View>
       </View>
     </View>
   );
 
-  return { element, share };
+  return { element, share, busy: card !== null, failed };
 }
 
-async function openShareSheet(uri: string, title: string): Promise<'shared' | 'failed'> {
+async function captureCard(view: ComponentRef<typeof View> | null) {
+  if (Platform.OS === 'web') {
+    if (!(view instanceof HTMLElement)) throw new Error('Share card is missing');
+    const { default: html2canvas } = await import('html2canvas-pro');
+    const canvas = await html2canvas(view, { scale: exportScale, useCORS: true });
+    return canvas.toDataURL('image/png');
+  }
+  // iOS measures the requested size in points. Android uses pixels.
+  const scale = exportScale / (Platform.OS === 'ios' ? PixelRatio.get() : 1);
+  return captureRef(view, { format: 'png', width: cardWidth * scale, height: cardHeight * scale, result: 'tmpfile' });
+}
+
+async function openShareSheet(uri: string, title: string) {
   if (Platform.OS === 'web') {
     const blob = await (await fetch(uri)).blob();
     const file = new File([blob], 'tova-verset.png', { type: 'image/png' });
-    if (typeof navigator.share !== 'function' || !navigator.canShare?.({ files: [file] })) return 'failed';
-    await navigator.share({ title, files: [file] });
-    return 'shared';
+    if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ title, files: [file] });
+        return;
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') return;
+      }
+    }
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return;
   }
   const { isAvailableAsync, shareAsync } = await import('expo-sharing');
-  if (!(await isAvailableAsync())) return 'failed';
+  if (!(await isAvailableAsync())) throw new Error('Image sharing is unavailable');
   await shareAsync(uri, { mimeType: 'image/png', dialogTitle: title });
-  return 'shared';
 }
 
 const styles = StyleSheet.create({
   offscreen: { position: 'absolute', top: 0, left: -cardWidth * 3, width: cardWidth, height: cardHeight },
   card: { width: cardWidth, height: cardHeight, overflow: 'hidden', backgroundColor: '#17221d' },
-  brand: { position: 'absolute', top: 18, left: 22, color: '#f4dfb4', fontFamily: fonts.semibold, fontSize: 20,
+  backdrop: { position: 'absolute', top: -12, left: 0, width: '100%', height: cardWidth * 1.5 },
+  brand: { position: 'absolute', top: 18, left: 22, color: '#fff0d2', fontFamily: fonts.semibold, fontSize: 25,
     textShadowColor: '#0b130fcc', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
-  body: { position: 'absolute', left: 26, right: 26, bottom: 30, gap: 10 },
-  verse: { color: '#fcf2d9', fontFamily: fonts.medium, fontSize: 22, lineHeight: 30,
-    textShadowColor: '#0b130fcc', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
-  verseLong: { fontSize: 18, lineHeight: 25 },
-  reference: { color: '#ebc278', fontFamily: fonts.semibold, fontSize: 15, letterSpacing: 0.6 },
+  body: { position: 'absolute', left: 20, right: 20, bottom: 24, gap: 5, paddingHorizontal: 18, paddingVertical: 16,
+    borderRadius: 24, borderWidth: 1, borderColor: '#ffffffc4', backgroundColor: '#fcf6ea' },
+  reference: { color: '#80602f', fontFamily: fonts.semibold, fontSize: 12, lineHeight: 17, letterSpacing: 0.6, textAlign: 'center' },
+  title: { color: '#2b221a', fontFamily: fonts.semibold, fontSize: 22, lineHeight: 27, textAlign: 'center' },
+  verse: { color: '#47392b', fontFamily: fonts.medium, fontSize: 20, lineHeight: 26, textAlign: 'center' },
+  verseLong: { fontSize: 17, lineHeight: 22 },
 });

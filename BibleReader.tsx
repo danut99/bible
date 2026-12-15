@@ -44,8 +44,8 @@ export function BibleReader({ reference, lang, editionLang, openInContext = fals
   textSize: number;
   onTextSizeChange: (size: number) => void;
   onClose: () => void;
-  onSave: (fragment: BibleFragment, note: string) => Promise<void>;
-  onFullChapterRead: () => void;
+  onSave?: (fragment: BibleFragment, note: string) => Promise<void>;
+  onFullChapterRead?: () => void;
 }) {
   const t = strings[lang];
   const passages = useMemo(() => getBiblePassages(reference), [reference]);
@@ -54,7 +54,7 @@ export function BibleReader({ reference, lang, editionLang, openInContext = fals
   const [chapterIndex, setChapterIndex] = useState<number | null>(openInContext ? 0 : null);
   const [closing, setClosing] = useState(false);
   const chapter = chapterIndex === null ? null : passages[chapterIndex];
-  const backLabel = openInContext ? t.backToJournal : chapter ? t.backToPassage : t.close;
+  const backLabel = openInContext ? t.backToJournal : chapter ? t.backToPassage : onSave ? t.close : t.backToBibleStory;
 
   function goBack() {
     if (chapter && !openInContext) setChapterIndex(null);
@@ -100,7 +100,7 @@ export function BibleReader({ reference, lang, editionLang, openInContext = fals
           <View style={styles.readerHeader}>
             <Pressable accessibilityRole="button" accessibilityLabel={backLabel}
               onPress={goBack} style={({ pressed }) => [styles.close, chapter && styles.chapterBack, pressed && styles.pressed]}>
-              <Text style={chapter ? styles.backGlyph : styles.closeLabel}>{chapter ? '‹' : t.close}</Text>
+              <Text style={chapter ? styles.backGlyph : styles.closeLabel}>{chapter ? '‹' : backLabel}</Text>
             </Pressable>
             {chapter ? (
               <View style={styles.chapterHeading}>
@@ -126,8 +126,8 @@ export function BibleReader({ reference, lang, editionLang, openInContext = fals
           <View style={styles.readerBody}>
             {readings ? (
               <BibleReadingText readings={readings} lang={lang} editionLang={editionLang} chapterIndex={chapterIndex} textSize={textSize}
-                onSave={onSave} dom={{ style: styles.readerBody }}
-                onFullChapterRead={async () => onFullChapterRead()}
+                canSave={!!onSave} onSave={async (fragment, note) => { await onSave?.(fragment, note); }} dom={{ style: styles.readerBody }}
+                onFullChapterRead={async () => onFullChapterRead?.()}
                 onChapterChange={async index => setChapterIndex(index)}
                 onRetry={async () => {
                   setReadings(null);

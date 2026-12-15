@@ -84,5 +84,5 @@ export async function shareImage({ moduleId, file, title, message }: {
 
 export function formatShareMessage({ title, text, reference }: { title?: string; text: string; reference: string }) {
   const header = title ? `${title}\n` : '';
-  return `${header}${text}\n(${reference} · Tova)`;
+  return `${header}${text}\n(${reference ? reference + ' · ' : ''}Tova)`;
 }

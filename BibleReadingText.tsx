@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 
 import { formatBibleReference, type BibleFragment, type BibleReading } from './bible';
 import { strings, type Lang } from './i18n';
 
-export default function BibleReadingText({ readings, lang, editionLang, chapterIndex, textSize, onChapterChange, onRetry, onSave, onFullChapterRead }: {
+export default function BibleReadingText({ readings, lang, editionLang, chapterIndex, textSize, onChapterChange, onRetry, canSave, onSave, onFullChapterRead }: {
   readings: BibleReading[];
   lang: Lang;
   editionLang: Lang;
@@ -12,6 +12,7 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
   textSize: number;
   onChapterChange: (index: number | null) => Promise<void>;
   onRetry: () => Promise<void>;
+  canSave: boolean;
   onSave: (fragment: BibleFragment, note: string) => Promise<void>;
   onFullChapterRead: () => Promise<void>;
   dom?: import('expo/dom').DOMProps;
@@ -51,6 +52,7 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
   }, [fullChapterLoaded, chapterIndex]);
 
   useEffect(() => {
+    if (!canSave) return;
     function updateSelection() {
       const current = document.getSelection();
       const fragment = current && scroll.current ? readSelection(current, scroll.current, readings) : null;
@@ -59,7 +61,7 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
     }
     document.addEventListener('selectionchange', updateSelection);
     return () => document.removeEventListener('selectionchange', updateSelection);
-  }, [readings]);
+  }, [canSave, readings]);
 
   useEffect(() => {
     if (chapterIndex === null) {
@@ -119,7 +121,7 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
       style={{ '--reader-size': `${textSize}px` } as CSSProperties}>
       <style>{readerStyles + (process.env.EXPO_DOM_HOST_OS ? nativeViewportStyles : '')}</style>
       <div className="reader-surface" inert={Boolean(draft)}>
-        {chapterIndex !== null && Boolean(readings[chapterIndex].verses?.length) && (
+        {canSave && chapterIndex !== null && Boolean(readings[chapterIndex].verses?.length) && (
           <p className="reader-chapter-hint">{t.selectBibleText}</p>
         )}
         <div className="reader-scroll" ref={scroll}>
@@ -135,7 +137,7 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
                   {chapterIndex === null && <h1>{reference}</h1>}
                   {displayed?.length ? (
                     <>
-                      {isChapter && chapterIndex === null && <p className="reader-hint">{t.selectBibleText}</p>}
+                      {canSave && isChapter && chapterIndex === null && <p className="reader-hint">{t.selectBibleText}</p>}
                       <div className="reader-text" data-reading={chapterIndex ?? index} lang={editionLang}>
                         {displayed.map(verse => (
                           <p key={verse.number} data-verse={verse.number}
@@ -148,9 +150,9 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
                       {!isChapter && (
                         <div className="reader-passage-footer">
                           <button className="reader-chapter-button" onClick={() => openChapter(index)}>
-                            {t.readBibleChapter}<span aria-hidden="true">›</span>
+                            {canSave ? t.readBibleChapter : t.readWholeBibleChapter}<span aria-hidden="true">›</span>
                           </button>
-                          <p className="reader-hint">{t.selectBibleText}</p>
+                          {canSave && <p className="reader-hint">{t.selectBibleText}</p>}
                         </div>
                       )}
                     </>
@@ -166,14 +168,14 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
           </main>
         </div>
       </div>
-      {selection && !draft && (
+      {canSave && selection && !draft && (
         <div className="reader-actions">
           <span>{selection.reference}</span>
           <button className="reader-save" onPointerDown={event => event.preventDefault()} onClick={prepareSave}>{t.saveA11y}</button>
         </div>
       )}
       {status === 'saved' && <div className="reader-actions reader-confirmation" role="status">{t.passageSaved}</div>}
-      {draft && (
+      {canSave && draft && (
         <div className="reader-shade">
           <div className="reader-dialog" role="dialog" aria-modal="true" aria-label={t.savePassage}
             tabIndex={-1} ref={dialog} onKeyDown={event => {
