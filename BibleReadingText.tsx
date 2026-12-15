@@ -1,14 +1,15 @@
 'use dom';
 
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react';
 import { formatBibleReference, type BibleFragment, type BibleReading } from './bible';
 import { strings, type Lang } from './i18n';
 
-export default function BibleReadingText({ readings, lang, editionLang, chapterIndex, onChapterChange, onRetry, onSave, onFullChapterRead }: {
+export default function BibleReadingText({ readings, lang, editionLang, chapterIndex, textSize, onChapterChange, onRetry, onSave, onFullChapterRead }: {
   readings: BibleReading[];
   lang: Lang;
   editionLang: Lang;
   chapterIndex: number | null;
+  textSize: number;
   onChapterChange: (index: number | null) => Promise<void>;
   onRetry: () => Promise<void>;
   onSave: (fragment: BibleFragment, note: string) => Promise<void>;
@@ -31,9 +32,23 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
   );
   const recordFullChapter = useEffectEvent(onFullChapterRead);
 
+  // A chapter counts as read once it has been scrolled to the end, or right away when it fits on screen.
   useEffect(() => {
-    if (fullChapterLoaded) void recordFullChapter();
-  }, [fullChapterLoaded]);
+    const viewport = scroll.current;
+    if (!fullChapterLoaded || !viewport) return;
+    let recorded = false;
+    function checkEnd() {
+      if (recorded || !viewport || viewport.scrollTop + viewport.clientHeight < viewport.scrollHeight - 24) return;
+      recorded = true;
+      void recordFullChapter();
+    }
+    const frame = requestAnimationFrame(checkEnd);
+    viewport.addEventListener('scroll', checkEnd, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener('scroll', checkEnd);
+    };
+  }, [fullChapterLoaded, chapterIndex]);
 
   useEffect(() => {
     function updateSelection() {
@@ -100,7 +115,8 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
   }
 
   return (
-    <div className={chapterIndex === null ? 'bible-reader' : 'bible-reader bible-reader-chapter'} lang={lang}>
+    <div className={chapterIndex === null ? 'bible-reader' : 'bible-reader bible-reader-chapter'} lang={lang}
+      style={{ '--reader-size': `${textSize}px` } as CSSProperties}>
       <style>{readerStyles + (process.env.EXPO_DOM_HOST_OS ? nativeViewportStyles : '')}</style>
       <div className="reader-surface" inert={Boolean(draft)}>
         {chapterIndex !== null && Boolean(readings[chapterIndex].verses?.length) && (
@@ -236,7 +252,7 @@ const readerStyles = `
 .reader-hint { color: #6a5947; font-size: .9rem; margin: 0 0 .5rem; }
 .reader-passage-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #e7dac2; }
 .reader-passage-footer .reader-hint { margin: 0; }
-.reader-verse { position: relative; margin: 0; padding: .55rem .25rem .55rem 2rem; border-radius: .6rem; font: 1.25rem/1.6 Georgia, serif; white-space: pre-line; overflow-wrap: break-word; }
+.reader-verse { position: relative; margin: 0; padding: .55rem .25rem .55rem 2rem; border-radius: .6rem; font: var(--reader-size, 1.25rem)/1.6 Georgia, serif; white-space: pre-line; overflow-wrap: break-word; }
 .reader-verse.focused { background: #f3ead4; scroll-margin-top: .6rem; }
 .reader-number { position: absolute; top: .85rem; left: 0; min-width: 23px; padding: .28rem .3rem; text-align: center; border-radius: 20px; color: #705331; background: #f1e4cb; font: 600 .75rem/1 Baloo2_600SemiBold, system-ui, sans-serif; user-select: none; }
 .reader-verse-text { user-select: text; -webkit-user-select: text; }

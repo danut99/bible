@@ -29,11 +29,12 @@ class TovaBibleReaderModule : Module() {
     Name("TovaBibleReader")
 
     View(TovaBibleTextView::class) {
-      Events("onSaveSelection")
+      Events("onSaveSelection", "onContentHeight", "onReachEnd")
       Prop("verses") { view: TovaBibleTextView, verses: List<ReaderVerse> -> view.verses = verses }
       Prop("focusVerse") { view: TovaBibleTextView, verse: Int -> view.focusVerse = verse }
       Prop("focusThrough") { view: TovaBibleTextView, verse: Int -> view.focusThrough = verse }
       Prop("saveLabel") { view: TovaBibleTextView, label: String -> view.saveLabel = label }
+      Prop("textSize") { view: TovaBibleTextView, size: Float -> view.setReadingTextSize(size) }
       OnViewDidUpdateProps { view: TovaBibleTextView -> view.updateText() }
     }
   }
@@ -51,6 +52,9 @@ internal class TovaBibleTextView(context: Context, appContext: AppContext) : Exp
   var focusThrough = 0
   var saveLabel = "Save"
   private val onSaveSelection by EventDispatcher()
+  private val onContentHeight by EventDispatcher()
+  private val onReachEnd by EventDispatcher()
+  private var reachedEnd = false
 
   private data class TextRange(val number: Int, val start: Int, val end: Int)
   private var ranges = emptyList<TextRange>()
@@ -89,7 +93,18 @@ internal class TovaBibleTextView(context: Context, appContext: AppContext) : Exp
 
   init {
     scrollView.addView(readingView, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    // Short passages size their card to the text, so report the full text height after each layout.
+    readingView.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+      if (bottom - top != oldBottom - oldTop) {
+        onContentHeight(mapOf("height" to (bottom - top) / resources.displayMetrics.density))
+      }
+    }
+    scrollView.setOnScrollChangeListener { _, _, _, _, _ -> checkReachedEnd() }
     addView(scrollView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+  }
+
+  fun setReadingTextSize(size: Float) {
+    if (size > 0f) readingView.textSize = size
   }
 
   fun updateText() {
@@ -97,6 +112,7 @@ internal class TovaBibleTextView(context: Context, appContext: AppContext) : Exp
     renderedVerses = verses
     renderedFocus = focusVerse
     renderedFocusThrough = focusThrough
+    reachedEnd = false
 
     val text = SpannableStringBuilder()
     ranges = verses.map { verse ->
@@ -121,7 +137,15 @@ internal class TovaBibleTextView(context: Context, appContext: AppContext) : Exp
       val layout = readingView.layout ?: return@doOnPreDraw
       val offset = focusOffset.coerceAtMost(readingView.length())
       scrollView.scrollTo(0, layout.getLineTop(layout.getLineForOffset(offset)))
+      // A text shorter than the screen is read as soon as it appears.
+      checkReachedEnd()
     }
+  }
+
+  private fun checkReachedEnd() {
+    if (reachedEnd || verses.isEmpty() || scrollView.canScrollVertically(1)) return
+    reachedEnd = true
+    onReachEnd(mapOf("reached" to true))
   }
 
   private fun saveSelection() {

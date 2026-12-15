@@ -9,33 +9,30 @@
 - **Cititor de Biblie.** Pasajul complet și capitolul în context (Cornilescu 1924 / Berean Standard Bible), cu salvarea unui fragment în jurnal.
 - **„Cum te simți?”** 5 stări (*Stresat · Obosit · Singur · Am o decizie · Recunoscător*), fiecare cu verset, explicație, rugăciune și notă proprie.
 - **Jurnal „Un lucru bun de azi”.** Câmp opțional la finalul serii și în Favorite, alături de versete și rugăciuni salvate.
-- **Insigne.** 10 insigne pentru momente, pilde, favorite și capitole citite.
+- **Insigne.** 15 insigne, fiecare cu un verset: momente, 7/30/100 de zile (în total, nu la rând), o săptămână luminată, pilde, favorite, un capitol citit până la capăt și Quiet Shield. Apar discret, cu o luminiță pe avatar și eticheta „Nou”.
+- **Răgaz ascultat și clopoțel.** Butonul „Ascultă” citește versetul, reflecția sau rugăciunea cu vocea telefonului. Un clopoțel blând sună la finalul cronometrului (se poate opri din Setări).
+- **Imagine pentru distribuire.** Versetul pe decorul Tova, 1080 × 1350, din răgaz și din Favorite.
+- **Cititor de Biblie reglabil.** Mărimea textului (A− / A+) se păstrează; insigna de capitol se primește la citirea până la capăt.
+- **Căutare în Favorite și Jurnal**, fără diacritice obligatorii.
 - **Setări & Notificări locale:** 3 mementouri zilnice (**Dimineața · În timpul zilei · Seara**), interfață **EN / RO**.
-- **Android:** widget cu versetul zilei (se actualizează la miezul nopții și când se schimbă decorul) și **Quiet Shield**, care pune pe pauză aplicațiile alese în fiecare moment al zilei până termini răgazul. Rămâne activ până îl oprești, inclusiv după repornirea telefonului.
+- **Android:** două widgeturi cu versetul zilei, mare și mic (se actualizează la miezul nopții și când se schimbă decorul) și **Quiet Shield**, care pune pe pauză aplicațiile alese în fiecare moment al zilei până termini răgazul. Rămâne activ până îl oprești, inclusiv după repornirea telefonului.
 - **Verificări automate:** `npm run typecheck` și `npm test` rulează în workflow-ul EAS înainte de buildul APK.
 
 ---
 
 ## 2. Funcționalități pentru v1.1 – v1.5
 
-### A. Clopoțel fin & sunet ambiental la cronometrul de rugăciune
-- Utilizatorii pot închide ochii în timpul rugăciunii fără să verifice ecranul.
-- Adăugăm `expo-audio` + 1–2 fișiere audio foarte mici: un clopoțel cald la `0:00` și opțional un sunet ambiental blând.
-
-### B. Statistici blânde pentru Quiet Shield
+### A. Statistici blânde pentru Quiet Shield
 - „Ai ales liniștea de 12 ori săptămâna aceasta”, legat de insigne, fără să culpabilizeze.
 
-### C. Export și backup al jurnalului
+### B. Export și backup al jurnalului
 - Export JSON/text și import pe un telefon nou. Astăzi datele rămân doar local.
 
-### D. Plan de lectură pe 7 sau 30 de zile
+### C. Plan de lectură pe 7 sau 30 de zile
 - De exemplu Psalmi sau Evanghelia după Ioan, folosind cititorul de Biblie existent.
 
-### E. Revenire blândă după o pauză
+### D. Revenire blândă după o pauză
 - „Bine ai revenit, începe răgazul de azi”, fără sentimentul de vină după zilele ratate.
-
-### F. Imagine pentru share
-- Versetul pe decorul Tova, pentru WhatsApp și Instagram.
 
 ---
 

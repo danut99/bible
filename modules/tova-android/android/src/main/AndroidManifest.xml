@@ -34,6 +34,16 @@
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/tova_verse_widget" />
     </receiver>
 
+    <receiver
+      android:name="expo.modules.tovaandroid.DailyVerseWidgetSmall"
+      android:exported="false"
+      android:label="@string/tova_widget_small_title">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/tova_verse_widget_small" />
+    </receiver>
+
     <service
       android:name="expo.modules.tovaandroid.QuietShieldService"
       android:exported="false"

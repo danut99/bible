@@ -8,6 +8,8 @@ export type ShieldState = {
   overlayAccess: boolean;
   running: boolean;
   selectedApps: string[];
+  // Older native builds do not report this count yet.
+  stillnessChoices?: number;
 };
 
 export const tovaAndroid = Platform.OS === 'android'

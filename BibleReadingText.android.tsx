@@ -1,6 +1,6 @@
 import { requireNativeView, requireOptionalNativeModule } from 'expo';
-import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ViewProps } from 'react-native';
+import { Fragment, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type ViewProps } from 'react-native';
 import { formatBibleReference, type BibleFragment, type BibleReading, type BibleVerse } from './bible';
 import { strings, type Lang } from './i18n';
 import { fonts, PlushButton } from './Plush';
@@ -12,17 +12,23 @@ type BibleTextProps = ViewProps & {
   focusVerse: number;
   focusThrough: number;
   saveLabel: string;
+  textSize: number;
   onSaveSelection: (event: { nativeEvent: SelectedText }) => void;
+  onContentHeight: (event: { nativeEvent: { height: number } }) => void;
+  onReachEnd: () => void;
 };
+
+const excerptMinHeight = 226;
 
 const NativeBibleText = requireOptionalNativeModule('TovaBibleReader')
   ? requireNativeView<BibleTextProps>('TovaBibleReader')
   : null;
 
-export default function BibleReadingText({ readings, lang, chapterIndex, onChapterChange, onRetry, onSave, onFullChapterRead }: {
+export default function BibleReadingText({ readings, lang, chapterIndex, textSize, onChapterChange, onRetry, onSave, onFullChapterRead }: {
   readings: BibleReading[];
   lang: Lang;
   chapterIndex: number | null;
+  textSize: number;
   onChapterChange: (index: number | null) => Promise<void>;
   onRetry: () => Promise<void>;
   onSave: (fragment: BibleFragment, note: string) => Promise<void>;
@@ -35,15 +41,18 @@ export default function BibleReadingText({ readings, lang, chapterIndex, onChapt
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const savePending = useRef(false);
   const fallbackScroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [layout, setLayout] = useState({ card: 0, viewport: 0, text: 0 });
   const { passage, verses } = readings[chapterIndex ?? activeIndex];
   const { bookName, chapter, firstVerse, lastVerse } = passage;
   const showingChapter = chapterIndex !== null || firstVerse === undefined;
-  const fullChapterLoaded = showingChapter && Boolean(verses?.length);
-  const recordFullChapter = useEffectEvent(onFullChapterRead);
 
-  useEffect(() => {
-    if (fullChapterLoaded) void recordFullChapter();
-  }, [fullChapterLoaded]);
+  function reachedEnd() {
+    if (showingChapter && verses?.length) void onFullChapterRead();
+  }
+
+  function checkFallbackEnd({ layoutMeasurement, contentOffset, contentSize }: NativeScrollEvent) {
+    if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 24) reachedEnd();
+  }
 
   const displayVerses = useMemo(() => showingChapter || !verses ? verses
     : verses.filter(verse => verse.number >= firstVerse && verse.number <= (lastVerse ?? firstVerse)),
@@ -52,6 +61,17 @@ export default function BibleReadingText({ readings, lang, chapterIndex, onChapt
   const compactPassage = !showingChapter && readings.length === 1;
   const focusVerse = chapterIndex === null ? 0 : firstVerse ?? 0;
   const focusThrough = chapterIndex === null ? 0 : lastVerse ?? focusVerse;
+  // The card's title and footer stay the same size, so the card fits its text at card - viewport + text.
+  // It still shrinks to the available space and scrolls when the passage is longer than the screen.
+  const fittedHeight = compactPassage && layout.card && layout.viewport && layout.text
+    ? Math.max(excerptMinHeight, Math.ceil(layout.card - layout.viewport + layout.text))
+    : undefined;
+
+  function measure(key: keyof typeof layout, value: number) {
+    setLayout(current => Math.abs(current[key] - value) < 1 ? current : { ...current, [key]: value });
+  }
+  const measureCard = ({ nativeEvent }: LayoutChangeEvent) => measure('card', nativeEvent.layout.height);
+  const measureViewport = ({ nativeEvent }: LayoutChangeEvent) => measure('viewport', nativeEvent.layout.height);
 
   function prepareSave({ firstVerse, lastVerse, text }: SelectedText) {
     setDraft({ reference: formatBibleReference(bookName, chapter, firstVerse, lastVerse), text });
@@ -84,7 +104,8 @@ export default function BibleReadingText({ readings, lang, chapterIndex, onChapt
 
   return (
     <View style={[styles.root, compactPassage && styles.excerptLayout]}>
-      <View style={[styles.reader, compactPassage && styles.excerptCard]} importantForAccessibility={draft ? 'no-hide-descendants' : 'auto'}>
+      <View style={[styles.reader, compactPassage && (fittedHeight ? [styles.fittedCard, { height: fittedHeight }] : styles.excerptCard)]}
+        onLayout={compactPassage ? measureCard : undefined} importantForAccessibility={draft ? 'no-hide-descendants' : 'auto'}>
         {chapterIndex === null && readings.length > 1 && (
           <View style={styles.tabs} accessibilityRole="tablist">
             {readings.map(({ passage }, index) => (
@@ -104,28 +125,34 @@ export default function BibleReadingText({ readings, lang, chapterIndex, onChapt
         </View>
         {displayVerses?.length ? (
           <>
-            {NativeBibleText ? (
-              <NativeBibleText style={styles.content} verses={displayVerses}
-                focusVerse={focusVerse} focusThrough={focusThrough}
-                saveLabel={t.saveA11y} onSaveSelection={({ nativeEvent }) => prepareSave(nativeEvent)} />
-            ) : (
-              <ScrollView key={`${chapterIndex}-${activeIndex}`} ref={fallbackScroll}
-                style={styles.content} contentContainerStyle={styles.fallbackContent}>
-                <Text selectable style={styles.fallbackVerse} onTextLayout={focusVerse ? ({ nativeEvent: { lines } }) => {
-                  const line = lines.find(({ text }) => text.startsWith(`${focusVerse}  `));
-                  if (line) requestAnimationFrame(() => fallbackScroll.current?.scrollTo({ y: line.y, animated: false }));
-                } : undefined}>
-                  {displayVerses.map((verse, index) => (
-                    <Fragment key={verse.number}>
-                      {index > 0 && '\n\n'}
-                      <Text style={focusVerse > 0 && verse.number >= focusVerse && verse.number <= focusThrough ? styles.fallbackFocus : undefined}>
-                        {`${verse.number}  ${verse.text}`}
-                      </Text>
-                    </Fragment>
-                  ))}
-                </Text>
-              </ScrollView>
-            )}
+            <View style={styles.content} onLayout={compactPassage ? measureViewport : undefined}>
+              {NativeBibleText ? (
+                <NativeBibleText style={styles.content} verses={displayVerses}
+                  focusVerse={focusVerse} focusThrough={focusThrough} textSize={textSize}
+                  saveLabel={t.saveA11y} onSaveSelection={({ nativeEvent }) => prepareSave(nativeEvent)}
+                  onContentHeight={({ nativeEvent }) => measure('text', nativeEvent.height)}
+                  onReachEnd={reachedEnd} />
+              ) : (
+                <ScrollView key={`${chapterIndex}-${activeIndex}`} ref={fallbackScroll}
+                  style={styles.content} contentContainerStyle={styles.fallbackContent}
+                  onContentSizeChange={(_, height) => measure('text', height)}
+                  onScroll={({ nativeEvent }) => checkFallbackEnd(nativeEvent)} scrollEventThrottle={250}>
+                  <Text selectable style={[styles.fallbackVerse, { fontSize: textSize, lineHeight: Math.round(textSize * 1.45) }]} onTextLayout={focusVerse ? ({ nativeEvent: { lines } }) => {
+                    const line = lines.find(({ text }) => text.startsWith(`${focusVerse}  `));
+                    if (line) requestAnimationFrame(() => fallbackScroll.current?.scrollTo({ y: line.y, animated: false }));
+                  } : undefined}>
+                    {displayVerses.map((verse, index) => (
+                      <Fragment key={verse.number}>
+                        {index > 0 && '\n\n'}
+                        <Text style={focusVerse > 0 && verse.number >= focusVerse && verse.number <= focusThrough ? styles.fallbackFocus : undefined}>
+                          {`${verse.number}  ${verse.text}`}
+                        </Text>
+                      </Fragment>
+                    ))}
+                  </Text>
+                </ScrollView>
+              )}
+            </View>
             {!showingChapter && (
               <View style={styles.footer}>
                 <Pressable accessibilityRole="button" accessibilityLabel={t.readBibleChapter}
@@ -171,7 +198,8 @@ const styles = StyleSheet.create({
   excerptLayout: { paddingTop: 34 },
   reader: { flex: 1, backgroundColor: '#fcf6ea', borderRadius: 24, overflow: 'hidden', borderWidth: 1,
     borderColor: '#ffffffc4', boxShadow: '0px 12px 28px #0a141052' },
-  excerptCard: { flexGrow: 0, flexShrink: 1, flexBasis: '47%', minHeight: 226, maxHeight: 360 },
+  excerptCard: { flexGrow: 0, flexShrink: 1, flexBasis: '47%', minHeight: excerptMinHeight, maxHeight: 360 },
+  fittedCard: { flexGrow: 0, flexShrink: 1, minHeight: excerptMinHeight },
   content: { flex: 1 },
   headingArea: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 4, gap: 4 },
   title: { color: '#33281e', fontFamily: fonts.semibold, fontSize: 24, lineHeight: 30 },

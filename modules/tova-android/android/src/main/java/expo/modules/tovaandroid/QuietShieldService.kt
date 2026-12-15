@@ -146,6 +146,8 @@ class QuietShieldService : Service() {
     view.findViewById<ImageView>(R.id.tova_shield_scenery).setImageResource(currentScenery())
     view.findViewById<Button>(R.id.tova_shield_open).setOnClickListener {
       tovaIntent("moment/current")?.let { intent ->
+        val prefs = tovaPreferences()
+        prefs.edit().putInt("stillnessChoices", prefs.getInt("stillnessChoices", 0) + 1).apply()
         startActivity(intent)
         foregroundPackage = null
         foregroundClass = null

@@ -7,6 +7,7 @@ import { loadBibleChapter } from './bibleChapterCache';
 import BibleReadingText from './BibleReadingText';
 import { strings, type Lang } from './i18n';
 import { fonts } from './Plush';
+import { readerTextSizes, stepReaderTextSize } from './preferences';
 
 const readerLandscape = require('./assets/onboarding/home-morning.webp');
 const readerShepherd = require('./assets/onboarding/shepherd-home-v1.webp');
@@ -34,12 +35,14 @@ export function BibleReaderLink({ reference, lang, onRead, onDark = false, label
   );
 }
 
-export function BibleReader({ reference, lang, editionLang, openInContext = false, reduceMotion, onClose, onSave, onFullChapterRead }: {
+export function BibleReader({ reference, lang, editionLang, openInContext = false, reduceMotion, textSize, onTextSizeChange, onClose, onSave, onFullChapterRead }: {
   reference: string;
   lang: Lang;
   editionLang: Lang;
   openInContext?: boolean;
   reduceMotion: boolean;
+  textSize: number;
+  onTextSizeChange: (size: number) => void;
   onClose: () => void;
   onSave: (fragment: BibleFragment, note: string) => Promise<void>;
   onFullChapterRead: () => void;
@@ -107,10 +110,22 @@ export function BibleReader({ reference, lang, editionLang, openInContext = fals
             ) : (
               <Text accessibilityRole="header" style={styles.edition}>{bibleEditions[editionLang].name}</Text>
             )}
+            <View style={styles.sizeControls}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t.textSmallerA11y}
+                disabled={textSize === readerTextSizes[0]} onPress={() => onTextSizeChange(stepReaderTextSize(textSize, -1))}
+                style={({ pressed }) => [styles.sizeButton, textSize === readerTextSizes[0] && styles.sizeDisabled, pressed && styles.pressed]}>
+                <Text style={styles.sizeSmall}>A</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={t.textLargerA11y}
+                disabled={textSize === readerTextSizes.at(-1)} onPress={() => onTextSizeChange(stepReaderTextSize(textSize, 1))}
+                style={({ pressed }) => [styles.sizeButton, textSize === readerTextSizes.at(-1) && styles.sizeDisabled, pressed && styles.pressed]}>
+                <Text style={styles.sizeLarge}>A</Text>
+              </Pressable>
+            </View>
           </View>
           <View style={styles.readerBody}>
             {readings ? (
-              <BibleReadingText readings={readings} lang={lang} editionLang={editionLang} chapterIndex={chapterIndex}
+              <BibleReadingText readings={readings} lang={lang} editionLang={editionLang} chapterIndex={chapterIndex} textSize={textSize}
                 onSave={onSave} dom={{ style: styles.readerBody }}
                 onFullChapterRead={async () => onFullChapterRead()}
                 onChapterChange={async index => setChapterIndex(index)}
@@ -159,4 +174,10 @@ const styles = StyleSheet.create({
   loading: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 44,
     paddingHorizontal: 18, paddingVertical: 11, borderRadius: 18, backgroundColor: '#17221dd9' },
   loadingLabel: { color: '#fcf2d9', fontFamily: fonts.medium, fontSize: 15 },
+  sizeControls: { flexDirection: 'row', gap: 4 },
+  sizeButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: '#f3e5c52e', backgroundColor: '#17221db8' },
+  sizeDisabled: { opacity: 0.4 },
+  sizeSmall: { color: '#f3e5c5', fontFamily: fonts.semibold, fontSize: 14 },
+  sizeLarge: { color: '#f3e5c5', fontFamily: fonts.semibold, fontSize: 21 },
 });

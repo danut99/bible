@@ -28,7 +28,7 @@ class DailyVerseWidget : AppWidgetProvider() {
   }
 
   override fun onDisabled(context: Context) {
-    context.getSystemService(AlarmManager::class.java)?.cancel(refreshIntent(context))
+    cancelRefreshIfUnused(context)
     super.onDisabled(context)
   }
 
@@ -37,16 +37,25 @@ class DailyVerseWidget : AppWidgetProvider() {
 
     fun refresh(context: Context) {
       val manager = AppWidgetManager.getInstance(context) ?: return
-      val ids = manager.getAppWidgetIds(ComponentName(context, DailyVerseWidget::class.java))
-      update(context, manager, ids)
+      update(context, manager, manager.getAppWidgetIds(ComponentName(context, DailyVerseWidget::class.java)))
+      update(context, manager, manager.getAppWidgetIds(ComponentName(context, DailyVerseWidgetSmall::class.java)), small = true)
     }
 
-    private fun update(context: Context, manager: AppWidgetManager, ids: IntArray) {
+    // The alarm serves both widget sizes, so cancel it only when neither is on the home screen.
+    internal fun cancelRefreshIfUnused(context: Context) {
+      val manager = AppWidgetManager.getInstance(context) ?: return
+      val remaining = listOf(DailyVerseWidget::class.java, DailyVerseWidgetSmall::class.java)
+        .sumOf { manager.getAppWidgetIds(ComponentName(context, it)).size }
+      if (remaining == 0) context.getSystemService(AlarmManager::class.java)?.cancel(refreshIntent(context))
+    }
+
+    internal fun update(context: Context, manager: AppWidgetManager, ids: IntArray, small: Boolean = false) {
       if (ids.isEmpty()) return
 
       val strings = context.tovaLanguage()
       val verse = todaysVerse(context)
-      val views = RemoteViews(context.packageName, R.layout.tova_verse_widget).apply {
+      val layout = if (small) R.layout.tova_verse_widget_small else R.layout.tova_verse_widget
+      val views = RemoteViews(context.packageName, layout).apply {
         setImageViewResource(R.id.tova_widget_scenery, currentScenery())
         setTextViewText(R.id.tova_widget_title, strings.getText(R.string.tova_widget_title))
         setTextViewText(R.id.tova_widget_verse, verse?.first ?: strings.getText(R.string.tova_widget_open))

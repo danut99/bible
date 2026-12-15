@@ -1,3 +1,5 @@
+import { useAudioPlayer } from 'expo-audio';
+import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -9,6 +11,9 @@ import { strings, type Lang } from './i18n';
 import type { Mood } from './moodMoments';
 import { fonts, PlushButton } from './Plush';
 import { formatShareMessage, shareText } from './share';
+import { useVerseImageShare } from './ShareCard';
+
+const bellSound = require('./assets/sounds/bell.wav');
 import { getFeedItemById } from './verses';
 
 export type JournalEntry = {
@@ -120,6 +125,22 @@ function FavoritePill({ saved, label, accessibilityLabel, disabled, onPress }: {
   );
 }
 
+function ListenPill({ lang, speaking, onPress }: { lang: Lang; speaking: boolean; onPress: () => void }) {
+  const t = strings[lang];
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: speaking }} onPress={onPress}
+      style={({ pressed }) => [styles.savePill, speaking && styles.savePillActive, pressed && styles.timerButtonPressed]}>
+      <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke={speaking ? '#8f4f15' : '#8d6c3e'}
+        strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round">
+        {speaking
+          ? <Path d="M 7 6 H 17 V 18 H 7 Z" />
+          : <Path d="M 4 9 V 15 H 8 L 13 19 V 5 L 8 9 Z M 16.5 8.5 A 5 5 0 0 1 16.5 15.5 M 19 6 A 8.5 8.5 0 0 1 19 18" />}
+      </Svg>
+      <Text style={[styles.savePillText, speaking && styles.savePillTextActive]}>{speaking ? t.stopListeningBtn : t.listenBtn}</Text>
+    </Pressable>
+  );
+}
+
 function PrayerFavorite({ lang, saved, showRemoveLabel, onChange }: {
   lang: Lang;
   saved: boolean;
@@ -171,6 +192,7 @@ export function DailyMomentFlow({
   onReadVerse,
   onStageChange,
   onComplete,
+  bellEnabled,
 }: {
   kind: MomentKind;
   lang: Lang;
@@ -185,8 +207,13 @@ export function DailyMomentFlow({
   onReadVerse: (reference: string) => void;
   onStageChange: (next: 0 | 1 | 2) => void;
   onComplete: (goodThing?: string) => Promise<void>;
+  bellEnabled: boolean;
 }) {
   const t = strings[lang];
+  const bell = useAudioPlayer(bellSound);
+  const bellArmed = useRef(false);
+  const [speaking, setSpeaking] = useState(false);
+  const verseImage = useVerseImageShare(lang);
   const [selectedSeconds, setSelectedSeconds] = useState<number>(60);
   const [remaining, setRemaining] = useState<number>(60);
   const [running, setRunning] = useState(false);
@@ -209,6 +236,58 @@ export function DailyMomentFlow({
       finishPending.current = false;
     }
   }
+
+  async function handleImageShare() {
+    const quoted = !/ · (parafrazare|paraphrase)$/.test(devotional.reference);
+    const result = await verseImage.share({ text: devotional.verse, reference: devotional.reference, quoted });
+    if (result === 'failed') await handleShare();
+  }
+
+  function stageText() {
+    if (stage === 0) return `${devotional.title}. ${devotional.verse}`;
+    if (stage === 1) return `${devotional.takeaway} ${devotional.question}`;
+    return devotional.prayer;
+  }
+
+  function toggleListening() {
+    void Speech.stop();
+    if (speaking) {
+      setSpeaking(false);
+      return;
+    }
+    setSpeaking(true);
+    const finished = () => setSpeaking(false);
+    Speech.speak(stageText(), {
+      language: lang === 'ro' ? 'ro-RO' : 'en-US', rate: 0.92, onDone: finished, onStopped: finished, onError: finished,
+    });
+  }
+
+  // Stop reading aloud when the step changes, the moment closes or the app goes to the background.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') {
+        void Speech.stop();
+        setSpeaking(false);
+      }
+    });
+    return () => {
+      subscription.remove();
+      void Speech.stop();
+      setSpeaking(false);
+    };
+  }, [stage]);
+
+  useEffect(() => {
+    if (remaining !== 0 || !bellArmed.current) return;
+    bellArmed.current = false;
+    if (!bellEnabled) return;
+    try {
+      void bell.seekTo(0);
+      bell.play();
+    } catch (error) {
+      console.error('Could not play the prayer bell', error);
+    }
+  }, [remaining, bellEnabled, bell]);
 
   async function handleShare() {
     const quoted = / · (parafrazare|paraphrase)$/.test(devotional.reference)
@@ -264,12 +343,14 @@ export function DailyMomentFlow({
   }, [running]);
 
   function pickDuration(sec: number) {
+    bellArmed.current = false;
     setSelectedSeconds(sec);
     setRemaining(sec);
     setRunning(false);
   }
 
   function toggleTimer() {
+    bellArmed.current = true;
     if (remaining === 0) {
       setRemaining(selectedSeconds);
       setRunning(true);
@@ -283,6 +364,7 @@ export function DailyMomentFlow({
 
   return (
     <View style={styles.wrap}>
+      {verseImage.element}
       <View style={styles.card}>
         <View pointerEvents="none" style={styles.cardTail} />
         {stage === 0 && (
@@ -316,6 +398,21 @@ export function DailyMomentFlow({
                   {copied ? t.copiedBtn : t.shareBtn}
                 </Text>
               </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.shareImageA11y}
+                onPress={() => void handleImageShare()}
+                style={({ pressed }) => [styles.savePill, pressed && styles.timerButtonPressed]}
+              >
+                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#8d6c3e" strokeWidth={2}
+                  strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M 4 5 H 20 V 19 H 4 Z M 4 16 L 9 11 L 13 15 L 16 12 L 20 16 M 15.5 8.5 H 15.6" />
+                </Svg>
+                <Text style={styles.savePillText}>{t.shareImageBtn}</Text>
+              </Pressable>
+
+              <ListenPill lang={lang} speaking={speaking} onPress={toggleListening} />
             </View>
           </View>
         )}
@@ -331,6 +428,7 @@ export function DailyMomentFlow({
               <Text style={styles.questionLabel}>{t.questionLabel}</Text>
               <Text style={styles.questionText}>{devotional.question}</Text>
             </View>
+            <ListenPill lang={lang} speaking={speaking} onPress={toggleListening} />
           </View>
         )}
 
@@ -338,6 +436,9 @@ export function DailyMomentFlow({
           <View style={styles.cardBody}>
             <Text style={styles.eyebrow}>{t.prayerEyebrow}</Text>
             <Text accessibilityRole="header" style={styles.prayerText}>{devotional.prayer}</Text>
+            <View style={styles.pillRow}>
+              <ListenPill lang={lang} speaking={speaking} onPress={toggleListening} />
+            </View>
             <PrayerFavorite lang={lang} saved={prayerSaved} onChange={onPrayerSavedChange} />
 
             {kind === 'evening' && (
@@ -414,6 +515,15 @@ export function DailyMomentFlow({
 
 type SavedEntry = { id: string; reference: string; title?: string; verse: string };
 
+// Ignores case and diacritics, so "sanatate" finds "sănătate".
+function normalizeSearch(value: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function matchesSearch(query: string, ...fields: (string | undefined)[]) {
+  return !query || fields.some(field => field && normalizeSearch(field).includes(query));
+}
+
 export function SavedVersesView({
   savedIds,
   savedPrayerIds,
@@ -444,6 +554,9 @@ export function SavedVersesView({
     savedIds.length === 0 && savedPrayerIds.length > 0 ? 'prayers' : 'verses'
   );
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const query = normalizeSearch(search.trim());
+  const verseImage = useVerseImageShare(lang);
   const [newGood, setNewGood] = useState('');
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const savePending = useRef(false);
@@ -463,6 +576,14 @@ export function SavedVersesView({
   const prayers = savedPrayerIds.slice().reverse()
     .map(id => getDevotionalById(id, lang))
     .filter((item): item is DailyDevotional => Boolean(item));
+  const visibleItems = items.filter(item => matchesSearch(query, item.title, item.verse, item.reference));
+  const visiblePrayers = prayers.filter(item => matchesSearch(query, item.title, item.prayer));
+  const visibleEntries = journalEntries.filter(({ dateKey, text, source }) => matchesSearch(query,
+    text, formatShortDate(dateKey, lang),
+    source?.type === 'bible' ? source.reference : undefined,
+    source?.type === 'bible' ? source.text : undefined,
+    source?.type === 'mood' ? t.moods[source.mood] : undefined,
+  ));
   const tabs = {
     verses: { label: t.savedTabVerses, heading: t.savedLabel, count: items.length },
     prayers: { label: t.savedTabPrayers, heading: t.savedPrayersLabel, count: prayers.length },
@@ -494,7 +615,7 @@ export function SavedVersesView({
           const { label, count } = tabs[key];
           const active = tab === key;
           return (
-            <Pressable key={key} accessibilityRole="tab" aria-selected={active} onPress={() => setTab(key)}
+            <Pressable key={key} accessibilityRole="tab" aria-selected={active} onPress={() => { setTab(key); setSearch(''); }}
               style={[styles.savedTabPill, active && styles.savedTabPillActive]}>
               <Text style={[styles.savedTabText, active && styles.savedTabTextActive]}>
                 {label}{count > 0 ? ` (${count})` : ''}
@@ -503,6 +624,24 @@ export function SavedVersesView({
           );
         })}
       </View>
+
+      {verseImage.element}
+
+      {tabs[tab].count > 1 && (
+        <TextInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder={t.searchPlaceholder}
+          placeholderTextColor="#9c8d7a"
+          accessibilityLabel={t.searchPlaceholder}
+          returnKeyType="search"
+          style={styles.searchInput}
+        />
+      )}
+
+      {query.length > 0 && (tab === 'verses' ? visibleItems : tab === 'prayers' ? visiblePrayers : visibleEntries).length === 0 && (
+        <Text accessibilityLiveRegion="polite" style={styles.searchEmpty}>{t.searchNoResults}</Text>
+      )}
 
       {tab === 'verses' && (
         items.length === 0 ? (
@@ -515,7 +654,7 @@ export function SavedVersesView({
           </View>
         ) : (
           <View style={styles.savedList}>
-            {items.map((item) => (
+            {visibleItems.map((item) => (
               <View key={item.id} style={styles.savedCard}>
                 <View style={styles.savedCardTop}>
                   <Text style={styles.eyebrow}>{item.reference}</Text>
@@ -547,6 +686,19 @@ export function SavedVersesView({
                           />
                         </Svg>
                       )}
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t.shareImageA11y}
+                      hitSlop={10}
+                      onPress={() => void verseImage.share({ text: item.verse, reference: item.reference,
+                        quoted: !/ · (parafrazare|paraphrase)$/.test(item.reference) })}
+                      style={({ pressed }) => [styles.unsaveBtn, pressed && styles.timerButtonPressed]}
+                    >
+                      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#8d6c3e" strokeWidth={2}
+                        strokeLinecap="round" strokeLinejoin="round">
+                        <Path d="M 4 5 H 20 V 19 H 4 Z M 4 16 L 9 11 L 13 15 L 16 12 L 20 16 M 15.5 8.5 H 15.6" />
+                      </Svg>
                     </Pressable>
                     <Pressable
                       accessibilityRole="button"
@@ -586,7 +738,7 @@ export function SavedVersesView({
           </View>
         ) : (
           <View style={styles.savedList}>
-            {prayers.map(item => (
+            {visiblePrayers.map(item => (
               <View key={item.id} style={styles.savedCard}>
                 <Text accessibilityRole="header" style={styles.savedTitle}>{item.title}</Text>
                 <Text style={styles.savedVerse}>{item.prayer}</Text>
@@ -643,7 +795,7 @@ export function SavedVersesView({
               </View>
             </View>
           ) : (
-            journalEntries.map(({ source, ...entry }) => (
+            visibleEntries.map(({ source, ...entry }) => (
               <View key={entry.id} style={styles.savedCard}>
                 <View style={styles.savedCardTop}>
                   <View style={styles.journalMeta}>
@@ -684,6 +836,26 @@ export function SavedVersesView({
 }
 
 const styles = StyleSheet.create({
+  searchInput: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: '#fcf6ea',
+    borderWidth: 1,
+    borderColor: '#e7dac2',
+    color: '#2b221a',
+    fontFamily: fonts.regular,
+    fontSize: 15.5,
+  },
+  searchEmpty: {
+    color: '#fcf2d9',
+    fontFamily: fonts.medium,
+    fontSize: 14.5,
+    textAlign: 'center',
+    textShadowColor: '#101914cc',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 5,
+  },
   weekBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -772,7 +944,7 @@ const styles = StyleSheet.create({
   bodyText: { color: '#4d4135', fontFamily: fonts.regular, fontSize: 16.5, lineHeight: 24, textAlign: 'center' },
   prayerText: { color: '#3b2f23', fontFamily: fonts.medium, fontSize: 16.5, lineHeight: 24, textAlign: 'center' },
   prayerFavorite: { alignItems: 'center', gap: 4 },
-  pillRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4 },
+  pillRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   savePill: {
     flexDirection: 'row',
     alignItems: 'center',

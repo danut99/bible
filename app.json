@@ -29,7 +29,15 @@
     "plugins": [
       "expo-font",
       "expo-notifications",
-      "./plugins/withAndroidLauncherIcon"
+      "./plugins/withAndroidLauncherIcon",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
     ],
     "extra": {
       "eas": {

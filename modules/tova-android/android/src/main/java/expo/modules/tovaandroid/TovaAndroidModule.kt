@@ -37,6 +37,7 @@ class TovaAndroidModule : Module() {
         "overlayAccess" to Settings.canDrawOverlays(context),
         "running" to (QuietShieldService.running || shieldEnabled()),
         "selectedApps" to context.selectedShieldPackages().toList(),
+        "stillnessChoices" to context.tovaPreferences().getInt("stillnessChoices", 0),
       )
     }
 

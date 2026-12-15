@@ -31,6 +31,8 @@ export function SettingsView({
   onChange,
   onReplayStory,
   onResetProgress,
+  bellEnabled,
+  onBellChange,
   onBack,
 }: {
   lang: Lang;
@@ -42,6 +44,8 @@ export function SettingsView({
   onChange: (next: ReminderSettings) => void;
   onReplayStory: () => void;
   onResetProgress: () => void;
+  bellEnabled: boolean;
+  onBellChange: (enabled: boolean) => void;
   onBack: () => void;
 }) {
   const t = strings[lang];
@@ -177,6 +181,19 @@ export function SettingsView({
       {section === 'shield' && <QuietShieldSettings lang={lang} currentMomentCompleted={currentMomentCompleted} />}
 
       {section === 'general' && <View style={styles.card}>
+        <View style={styles.row}>
+          <Text style={[styles.rowTitle, styles.rowTitleFlexible]}>{t.settingsBell}</Text>
+          <Switch
+            value={bellEnabled}
+            onValueChange={onBellChange}
+            accessibilityLabel={t.settingsBell}
+            trackColor={{ false: '#dfd2ba', true: '#d6a45c' }}
+            thumbColor="#fffaf0"
+          />
+        </View>
+
+        <View style={styles.divider} />
+
         <Pressable accessibilityRole="button" onPress={onReplayStory} style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}>
           <Text style={styles.actionRowText}>{t.settingsReplay}</Text>
           <Text style={styles.actionRowArrow}>›</Text>
@@ -236,6 +253,7 @@ const settingsStyles = StyleSheet.create({
   cardIntro: { color: '#6b5e50', fontFamily: fonts.regular, fontSize: 14.5, lineHeight: 20 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 2 },
   rowTitle: { color: '#2b221a', fontFamily: fonts.semibold, fontSize: 15.5 },
+  rowTitleFlexible: { flex: 1 },
   timeRow: {
     flexDirection: 'row',
     alignItems: 'center',

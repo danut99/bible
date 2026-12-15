@@ -11,8 +11,8 @@ import { Baloo2_400Regular } from '@expo-google-fonts/baloo-2/400Regular';
 import { Baloo2_500Medium } from '@expo-google-fonts/baloo-2/500Medium';
 import { Baloo2_600SemiBold } from '@expo-google-fonts/baloo-2/600SemiBold';
 import { fonts, PlushButton } from './Plush';
-import { badgesKey, useBadges } from './badges';
-import { AvatarButton, BadgeCollection, BadgeUnlock, ProfileMenu } from './BadgeViews';
+import { androidOnlyBadges, badgeIds, badgesKey, useBadges } from './badges';
+import { AvatarButton, BadgeCollection, ProfileMenu } from './BadgeViews';
 import { bibleEditions } from './bible';
 import { BibleReader } from './BibleReader';
 import { getCurrentPeriod, getDailyDevotional, getDailyVerseRotation, getDateKey, getTovaDay, getTovaDayKey, momentKinds, type DailyLog, type MomentKind } from './daily';
@@ -20,6 +20,7 @@ import { DailyMomentFlow, MomentTabs, SavedVersesView, WeekLights, type JournalE
 import { MoodEntry, MoodSupport } from './MoodSupport';
 import { detectDeviceLang, strings, type Lang } from './i18n';
 import { defaultSettings, listenToMomentReminders, syncReminders, type ReminderSettings } from './notifications';
+import { defaultPreferences, preferencesKey, readPreferences, type Preferences } from './preferences';
 import { clearWeekProgress, emptyReadingProgress, readReadingProgress, type DiscoverPosition, type MomentProgress, type MomentStage, type ReadingProgress } from './readingProgress';
 import { SettingsView, type SettingsSection } from './SettingsView';
 import { QuietShieldIntro } from './QuietShieldSettings';
@@ -37,6 +38,7 @@ const settingsKey = 'tova.settings.v1';
 const langKey = 'tova.lang.v1';
 const readingProgressKey = 'tova.reading-progress.v1';
 const useNativeDriver = Platform.OS !== 'web';
+const visibleBadgeIds = tovaAndroid ? badgeIds : badgeIds.filter(id => !androidOnlyBadges.includes(id));
 const chapterPadding = 25;
 const cream = '#fcf2d9';
 const gold = '#e8c994';
@@ -60,6 +62,7 @@ function Opening() {
   const journalWrite = useRef<Promise<void>>(Promise.resolve());
   const savingEveningNote = useRef(false);
   const [settings, setSettings] = useState<ReminderSettings>(defaultSettings);
+  const [preferences, setPreferences] = useState<Preferences>(defaultPreferences);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('reminders');
   const [hasFinishedStory, setHasFinishedStory] = useState(false);
   const [hasSeenShieldIntro, setHasSeenShieldIntro] = useState(false);
@@ -97,7 +100,6 @@ function Opening() {
   const currentMomentCompleted = !!todayEntry?.[getCurrentPeriod(clock)];
   const favoritesCount = savedVerses.length + savedPrayers.length;
   const headerTop = Math.max(12, top + 6);
-  const showBadgeUnlock = ready && badges.pending.length > 0 && !bibleRequest && !showShieldIntro && !profileOpen;
 
   useEffect(() => {
     const refreshClock = () => setClock(new Date());
@@ -141,13 +143,19 @@ function Opening() {
     tovaAndroid.setShieldCompletedMoments(todayKey, moments).catch(() => undefined);
   }, [ready, todayKey, completedMomentsKey]);
 
+  const recordStillness = useEffectEvent((count: number) => badges.recordStillness(count));
   useEffect(() => {
     if (!ready || !tovaAndroid) return;
     const android = tovaAndroid;
-    const resume = () => android.resumeShield().catch(error => console.error('Could not resume Quiet Shield', error));
-    if (AppState.currentState === 'active') void resume();
+    const resume = () => {
+      android.resumeShield().catch(error => console.error('Could not resume Quiet Shield', error));
+      android.getShieldState()
+        .then(shield => recordStillness(shield.stillnessChoices ?? 0))
+        .catch(error => console.error('Could not read Quiet Shield state', error));
+    };
+    if (AppState.currentState === 'active') resume();
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') void resume();
+      if (state === 'active') resume();
     });
     return () => subscription.remove();
   }, [ready]);
@@ -197,8 +205,10 @@ function Opening() {
       AsyncStorage.getItem(quietShieldIntroKey).catch(() => null),
       AsyncStorage.getItem(badgesKey).catch(() => null),
       AsyncStorage.getItem(savedPrayersKey).catch(() => null),
-    ]).then(([onboarded, rawLog, rawSaved, rawSettings, rawLang, rawGood, rawReading, shieldIntro, rawBadges, rawPrayers]) => {
+      AsyncStorage.getItem(preferencesKey).catch(() => null),
+    ]).then(([onboarded, rawLog, rawSaved, rawSettings, rawLang, rawGood, rawReading, shieldIntro, rawBadges, rawPrayers, rawPreferences]) => {
       if (!active) return;
+      setPreferences(readPreferences(rawPreferences));
       storedReadingProgress.current = readReadingProgress(rawReading);
       setReadingProgress(storedReadingProgress.current);
       if (onboarded === 'yes') {
@@ -339,6 +349,14 @@ function Opening() {
       } else {
         setReminderStatus(null);
       }
+    });
+  }
+
+  function updatePreferences(update: Partial<Preferences>) {
+    setPreferences(current => {
+      const next = { ...current, ...update };
+      AsyncStorage.setItem(preferencesKey, JSON.stringify(next)).catch(() => undefined);
+      return next;
     });
   }
 
@@ -546,20 +564,15 @@ function Opening() {
       {bibleRequest && (
         <BibleReader key={`${lang}-${bibleRequest.editionLang}-${bibleRequest.reference}-${bibleRequest.openInContext}`}
           lang={lang} {...bibleRequest} reduceMotion={reduceMotion} onClose={() => setBibleRequest(null)}
+          textSize={preferences.readerTextSize} onTextSizeChange={readerTextSize => updatePreferences({ readerTextSize })}
           onFullChapterRead={badges.recordChapter}
           onSave={(fragment, note) => addJournalEntry(note, {
             type: 'bible', ...fragment, edition: bibleEditions[bibleRequest.editionLang].name,
           })} />
       )}
       {profileOpen && !showShieldIntro && (
-        <ProfileMenu lang={lang} top={headerTop} compact={compactWidth}
+        <ProfileMenu lang={lang} top={headerTop} compact={compactWidth} hasNewBadges={badges.unseen.length > 0}
           onClose={() => setProfileOpen(false)} onBadges={() => goTo('badges', true)} onSettings={() => goTo('settings', true)} />
-      )}
-      {showBadgeUnlock && (
-        <BadgeUnlock lang={lang} ids={badges.pending} reduceMotion={reduceMotion} onClose={badges.dismiss} onExplore={() => {
-          badges.dismiss();
-          goTo('badges', true);
-        }} />
       )}
       {showShieldIntro && (
         <QuietShieldIntro
@@ -583,7 +596,7 @@ function Opening() {
             onViewParable={badges.recordParable}
             onToggleSave={toggleSavedVerse}
             onReadVerse={openBibleReference}
-            readerOpen={bibleRequest !== null || showBadgeUnlock}
+            readerOpen={bibleRequest !== null}
             onClose={() => goTo('home')}
           />
         </Animated.View>
@@ -620,7 +633,7 @@ function Opening() {
                       </Svg>
                       {favoritesCount > 0 && <Text style={styles.headerBackText}>{favoritesCount}</Text>}
                     </Pressable>
-                    <AvatarButton lang={lang} expanded={profileOpen} onPress={() => setProfileOpen(true)} />
+                    <AvatarButton lang={lang} expanded={profileOpen} hasNew={badges.unseen.length > 0} onPress={() => setProfileOpen(true)} />
                   </View>
                 )}
                 {chapter && (
@@ -760,6 +773,7 @@ function Opening() {
                   onReadVerse={openBibleReference}
                   onStageChange={changeMomentStage}
                   onComplete={(goodThing) => completeMoment(momentKind, goodThing)}
+                  bellEnabled={preferences.bell}
                 />
               )}
 
@@ -785,7 +799,7 @@ function Opening() {
                   onSaveNote={(text, mood) => addJournalEntry(text, { type: 'mood', mood })} />
               )}
 
-              {step === 'badges' && <BadgeCollection lang={lang} earned={badges.earned} />}
+              {step === 'badges' && <BadgeCollection lang={lang} ids={visibleBadgeIds} earned={badges.earned} unseen={badges.unseen} onSeen={badges.markSeen} />}
 
               {step === 'settings' && (
                 <SettingsView
@@ -798,6 +812,8 @@ function Opening() {
                   onChange={updateSettings}
                   onReplayStory={() => goTo('meeting')}
                   onResetProgress={resetProgress}
+                  bellEnabled={preferences.bell}
+                  onBellChange={bell => updatePreferences({ bell })}
                   onBack={() => goTo('home')}
                 />
               )}
