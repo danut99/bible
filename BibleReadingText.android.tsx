@@ -61,9 +61,8 @@ export default function BibleReadingText({ readings, lang, chapterIndex, textSiz
   const compactPassage = !showingChapter && readings.length === 1;
   const focusVerse = chapterIndex === null ? 0 : firstVerse ?? 0;
   const focusThrough = chapterIndex === null ? 0 : lastVerse ?? focusVerse;
-  // The card's title and footer stay the same size, so the card fits its text at card - viewport + text.
-  // It still shrinks to the available space and scrolls when the passage is longer than the screen.
-  const fittedHeight = compactPassage && layout.card && layout.viewport && layout.text
+  // Let flex fill the available space, then cap the card at the height its text and controls need.
+  const fittedHeight = layout.card && layout.viewport && layout.text
     ? Math.max(excerptMinHeight, Math.ceil(layout.card - layout.viewport + layout.text))
     : undefined;
 
@@ -104,7 +103,7 @@ export default function BibleReadingText({ readings, lang, chapterIndex, textSiz
 
   return (
     <View style={[styles.root, compactPassage && styles.excerptLayout]}>
-      <View style={[styles.reader, compactPassage && (fittedHeight ? [styles.fittedCard, { height: fittedHeight }] : styles.excerptCard)]}
+      <View style={[styles.reader, compactPassage && { maxHeight: displayVerses?.length ? fittedHeight : excerptMinHeight }]}
         onLayout={compactPassage ? measureCard : undefined} importantForAccessibility={draft ? 'no-hide-descendants' : 'auto'}>
         {chapterIndex === null && readings.length > 1 && (
           <View style={styles.tabs} accessibilityRole="tablist">
@@ -198,8 +197,6 @@ const styles = StyleSheet.create({
   excerptLayout: { paddingTop: 34 },
   reader: { flex: 1, backgroundColor: '#fcf6ea', borderRadius: 24, overflow: 'hidden', borderWidth: 1,
     borderColor: '#ffffffc4', boxShadow: '0px 12px 28px #0a141052' },
-  excerptCard: { flexGrow: 0, flexShrink: 1, flexBasis: '47%', minHeight: excerptMinHeight, maxHeight: 360 },
-  fittedCard: { flexGrow: 0, flexShrink: 1, minHeight: excerptMinHeight },
   content: { flex: 1 },
   headingArea: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 4, gap: 4 },
   title: { color: '#33281e', fontFamily: fonts.semibold, fontSize: 24, lineHeight: 30 },

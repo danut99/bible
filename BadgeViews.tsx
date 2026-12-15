@@ -7,23 +7,22 @@ import { strings, type Lang } from './i18n';
 import { fonts } from './Plush';
 import { formatShareMessage, prepareWebShareFile, shareImage } from './share';
 
-// New milestones reuse existing artwork until their own illustrations are ready.
 const artwork: Record<BadgeId, number> = {
   morning: require('./assets/badges/morning.webp'),
   midday: require('./assets/badges/midday.webp'),
   evening: require('./assets/badges/evening.webp'),
   'full-day': require('./assets/badges/full-day.webp'),
   'three-days': require('./assets/badges/three-days.webp'),
-  'days-7': require('./assets/badges/three-days.webp'),
-  'full-week': require('./assets/badges/full-day.webp'),
-  'days-30': require('./assets/badges/three-days.webp'),
-  'days-100': require('./assets/badges/three-days.webp'),
+  'days-7': require('./assets/badges/days-7.webp'),
+  'full-week': require('./assets/badges/full-week.webp'),
+  'days-30': require('./assets/badges/days-30.webp'),
+  'days-100': require('./assets/badges/days-100.webp'),
   parable: require('./assets/badges/parable.webp'),
   'three-parables': require('./assets/badges/three-parables.webp'),
   favorite: require('./assets/badges/favorite.webp'),
   'three-favorites': require('./assets/badges/three-favorites.webp'),
   chapter: require('./assets/badges/chapter.webp'),
-  'stillness-10': require('./assets/badges/evening.webp'),
+  'stillness-10': require('./assets/badges/stillness-10.webp'),
 };
 
 type BadgeText = { name: string; requirement: string; verse: string; reference: string };

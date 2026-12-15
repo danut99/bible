@@ -458,18 +458,20 @@ function Opening() {
     return write;
   }
 
-  async function addJournalEntry(text: string, source?: JournalEntry['source']) {
+  async function addJournalEntry(text: string, source?: JournalEntry['source'], reflectionDateKey?: string) {
     const trimmed = text.trim();
     if (!trimmed && source?.type !== 'bible') return;
     const now = new Date();
-    const dateKey = getTovaDayKey(now);
+    const dateKey = reflectionDateKey ?? getTovaDayKey(now);
     const id = `${now.getTime()}-${Math.random().toString(36).slice(2)}`;
     const entry: JournalEntry = { id, dateKey, text: trimmed, source };
     if (source?.type === 'mood') setClock(now);
     await updateJournal(entries => {
-      const savedNote = source?.type === 'mood' && entries.find(item =>
-        item.dateKey === dateKey && item.source?.type === 'mood' && item.source.mood === source.mood
-      );
+      const savedNote = entries.find(item => {
+        if (item.dateKey !== dateKey) return false;
+        if (source?.type === 'mood') return item.source?.type === 'mood' && item.source.mood === source.mood;
+        return source?.type === 'reflection' && item.source?.type === 'reflection' && item.source.devotionalId === source.devotionalId;
+      });
       return savedNote
         ? entries.map(item => item.id === savedNote.id ? { ...item, text: trimmed } : item)
         : [entry, ...entries];
@@ -525,6 +527,9 @@ function Opening() {
   const activeMomentProgress = savedMoment?.dateKey === momentDateKey ? savedMoment : undefined;
   const momentStage = activeMomentProgress?.stage ?? 0;
   const activeDevotional = momentKind ? getDailyDevotional(momentKind, lang, momentDate) : null;
+  const reflectionNote = activeDevotional && journalEntries.find(entry =>
+    entry.dateKey === momentDateKey && entry.source?.type === 'reflection' && entry.source.devotionalId === activeDevotional.id
+  );
   const resumeCurrent = readingProgress.moments[currentPeriod]?.dateKey === todayKey;
   const resumeOther = [...momentKinds].reverse().find(kind => kind !== currentPeriod && readingProgress.moments[kind]?.dateKey === todayKey);
   const storyIndex = storyOrder.indexOf(step as StoryStep);
@@ -766,10 +771,12 @@ function Opening() {
                   stage={momentStage}
                   saved={savedVerses.includes(activeDevotional.id)}
                   prayerSaved={savedPrayers.includes(activeDevotional.id)}
+                  reflectionText={reflectionNote?.text}
                   goodThing={activeMomentProgress?.goodThing ?? ''}
                   onGoodThingChange={(goodThing) => updateMomentProgress({ goodThing })}
                   onToggleSave={() => toggleSavedVerse(activeDevotional.id)}
                   onPrayerSavedChange={(saved) => setPrayerSaved(activeDevotional.id, saved)}
+                  onSaveReflection={(text) => addJournalEntry(text, { type: 'reflection', devotionalId: activeDevotional.id }, momentDateKey)}
                   onReadVerse={openBibleReference}
                   onStageChange={changeMomentStage}
                   onComplete={(goodThing) => completeMoment(momentKind, goodThing)}

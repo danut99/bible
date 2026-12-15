@@ -1,7 +1,7 @@
-import { useAudioPlayer } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import * as Speech from 'expo-speech';
-import { useEffect, useRef, useState } from 'react';
-import { AppState, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { BibleFragment } from './bible';
 import { BibleReaderLink } from './BibleReader';
@@ -20,7 +20,9 @@ export type JournalEntry = {
   id: string;
   dateKey: string;
   text: string;
-  source?: { type: 'mood'; mood: Mood } | (BibleFragment & { type: 'bible'; edition: string });
+  source?: { type: 'mood'; mood: Mood }
+    | { type: 'reflection'; devotionalId: string }
+    | (BibleFragment & { type: 'bible'; edition: string });
 };
 
 function formatShortDate(dateKey: string, lang: Lang) {
@@ -35,6 +37,7 @@ function formatShortDate(dateKey: string, lang: Lang) {
 }
 
 const durations = [60, 120, 180] as const;
+const speechStartTimeoutMs = 12_000;
 
 export function MomentTabs({ stage, labels, onStageChange }: {
   stage: 0 | 1 | 2;
@@ -178,6 +181,78 @@ function PrayerFavorite({ lang, saved, showRemoveLabel, onChange }: {
   );
 }
 
+function ReflectionNote({ lang, savedText, onSave }: {
+  lang: Lang;
+  savedText?: string;
+  onSave: (text: string) => Promise<void>;
+}) {
+  const t = strings[lang];
+  const [draft, setDraft] = useState<string | null>(null);
+  const [status, setStatus] = useState<'idle' | 'saving' | 'error'>('idle');
+  const savePending = useRef(false);
+  const expanded = draft !== null;
+  const saving = status === 'saving';
+  const trimmed = draft?.trim();
+  const disabled = saving || !trimmed;
+  const replyLabel = savedText ? t.reflectionEdit : t.reflectionReply;
+
+  function closeForm() {
+    setDraft(null);
+    setStatus('idle');
+    Keyboard.dismiss();
+  }
+
+  async function saveNote() {
+    if (!trimmed || savePending.current) return;
+    savePending.current = true;
+    setStatus('saving');
+    try {
+      await onSave(trimmed);
+      closeForm();
+    } catch {
+      setStatus('error');
+    } finally {
+      savePending.current = false;
+    }
+  }
+
+  return (
+    <View style={styles.reflectionNote}>
+      {savedText && !expanded && (
+        <Text accessibilityLiveRegion="polite" style={styles.journalSaved}>{t.journalSaved}</Text>
+      )}
+      <Pressable accessibilityRole="button" aria-expanded={expanded} disabled={saving}
+        onPress={() => expanded ? closeForm() : setDraft(savedText ?? '')}
+        style={({ pressed }) => [styles.reflectionToggle, pressed && styles.timerButtonPressed]}>
+        <Text style={styles.savePillText}>{expanded ? t.settingsCancel : replyLabel}</Text>
+        <Svg width={12} height={12} viewBox="0 0 12 12" fill="none" stroke="#7b5f38" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <Path d={expanded ? 'M 2 8 L 6 4 L 10 8' : 'M 2 4 L 6 8 L 10 4'} />
+        </Svg>
+      </Pressable>
+      {expanded && (
+        <>
+          <TextInput autoFocus multiline accessibilityLabel={replyLabel} value={draft} editable={!saving}
+            onChangeText={(text) => {
+              if (savePending.current) return;
+              setDraft(text);
+              setStatus('idle');
+            }}
+            placeholder={t.moodNotePlaceholder} placeholderTextColor="#73614d"
+            style={[styles.goodInput, styles.reflectionInput]} />
+          <Pressable accessibilityRole="button" aria-busy={saving} disabled={disabled}
+            onPress={saveNote} style={({ pressed }) => [styles.quickAddBtn, styles.reflectionSave,
+              disabled && styles.quickAddBtnDisabled, pressed && styles.timerButtonPressed]}>
+            <Text style={styles.quickAddBtnText}>{saving ? t.journalSaving : t.moodNoteSave}</Text>
+          </Pressable>
+          {status === 'error' && (
+            <Text accessibilityLiveRegion="polite" style={styles.journalSaveError}>{t.journalSaveError}</Text>
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
 export function DailyMomentFlow({
   kind,
   lang,
@@ -185,10 +260,12 @@ export function DailyMomentFlow({
   stage,
   saved,
   prayerSaved,
+  reflectionText,
   goodThing,
   onGoodThingChange,
   onToggleSave,
   onPrayerSavedChange,
+  onSaveReflection,
   onReadVerse,
   onStageChange,
   onComplete,
@@ -200,10 +277,12 @@ export function DailyMomentFlow({
   stage: 0 | 1 | 2;
   saved: boolean;
   prayerSaved: boolean;
+  reflectionText?: string;
   goodThing: string;
   onGoodThingChange: (text: string) => void;
   onToggleSave: () => void;
   onPrayerSavedChange: (saved: boolean) => Promise<void>;
+  onSaveReflection: (text: string) => Promise<void>;
   onReadVerse: (reference: string) => void;
   onStageChange: (next: 0 | 1 | 2) => void;
   onComplete: (goodThing?: string) => Promise<void>;
@@ -212,7 +291,9 @@ export function DailyMomentFlow({
   const t = strings[lang];
   const bell = useAudioPlayer(bellSound);
   const bellArmed = useRef(false);
-  const [speaking, setSpeaking] = useState(false);
+  const [listening, setListening] = useState<'idle' | 'active' | 'error'>('idle');
+  const speechRequest = useRef<{ queued: boolean; startupTimer: ReturnType<typeof setTimeout> } | null>(null);
+  const pendingSpeechStop = useRef<Promise<void> | null>(null);
   const verseImage = useVerseImageShare(lang);
   const [selectedSeconds, setSelectedSeconds] = useState<number>(60);
   const [remaining, setRemaining] = useState<number>(60);
@@ -249,33 +330,93 @@ export function DailyMomentFlow({
     return devotional.prayer;
   }
 
-  function toggleListening() {
-    void Speech.stop();
-    if (speaking) {
-      setSpeaking(false);
+  const cancelSpeech = useCallback(() => {
+    const request = speechRequest.current;
+    if (!request) return;
+    speechRequest.current = null;
+    clearTimeout(request.startupTimer);
+    if (request.queued) {
+      pendingSpeechStop.current = Speech.stop().catch(() => {});
+    }
+  }, []);
+
+  async function toggleListening() {
+    if (speechRequest.current) {
+      cancelSpeech();
+      setListening('idle');
       return;
     }
-    setSpeaking(true);
-    const finished = () => setSpeaking(false);
-    Speech.speak(stageText(), {
-      language: lang === 'ro' ? 'ro-RO' : 'en-US', rate: 0.92, onDone: finished, onStopped: finished, onError: finished,
-    });
+
+    const request = {
+      queued: false,
+      startupTimer: setTimeout(() => {
+        if (speechRequest.current !== request) return;
+        cancelSpeech();
+        setListening('error');
+      }, speechStartTimeoutMs),
+    };
+    speechRequest.current = request;
+    setListening('active');
+
+    function finish(status: 'idle' | 'error') {
+      if (speechRequest.current !== request) return;
+      clearTimeout(request.startupTimer);
+      speechRequest.current = null;
+      setListening(status);
+    }
+
+    const locale = lang === 'ro' ? 'ro-RO' : 'en-US';
+    try {
+      if (Platform.OS === 'web') {
+        if (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance !== 'function') {
+          finish('error');
+          return;
+        }
+      } else if (pendingSpeechStop.current) {
+        await pendingSpeechStop.current;
+      }
+
+      if (Platform.OS === 'android') {
+        // Wait for the engine before queuing speech so a canceled request cannot start after initialization.
+        const voices = await Speech.getAvailableVoicesAsync();
+        if (!voices.some(voice => voice.language.toLowerCase().split('-')[0] === lang)) {
+          finish('error');
+          return;
+        }
+      } else if (Platform.OS === 'ios') {
+        await setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'mixWithOthers' });
+      }
+
+      if (speechRequest.current !== request) return;
+      request.queued = true;
+      Speech.speak(stageText(), {
+        // Expo's Android implementation accepts the language subtag here.
+        language: Platform.OS === 'android' ? lang : locale,
+        rate: 0.92,
+        useApplicationAudioSession: true,
+        onStart: () => clearTimeout(request.startupTimer),
+        onDone: () => finish('idle'),
+        onStopped: () => finish('idle'),
+        onError: () => finish('error'),
+      });
+    } catch {
+      finish('error');
+    }
   }
 
-  // Stop reading aloud when the step changes, the moment closes or the app goes to the background.
   useEffect(() => {
+    setListening('idle');
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active') {
-        void Speech.stop();
-        setSpeaking(false);
+        cancelSpeech();
+        setListening('idle');
       }
     });
     return () => {
       subscription.remove();
-      void Speech.stop();
-      setSpeaking(false);
+      cancelSpeech();
     };
-  }, [stage]);
+  }, [cancelSpeech, devotional.id, lang, stage]);
 
   useEffect(() => {
     if (remaining !== 0 || !bellArmed.current) return;
@@ -412,7 +553,7 @@ export function DailyMomentFlow({
                 <Text style={styles.savePillText}>{t.shareImageBtn}</Text>
               </Pressable>
 
-              <ListenPill lang={lang} speaking={speaking} onPress={toggleListening} />
+              <ListenPill lang={lang} speaking={listening === 'active'} onPress={toggleListening} />
             </View>
           </View>
         )}
@@ -427,8 +568,9 @@ export function DailyMomentFlow({
             <View style={styles.questionBox}>
               <Text style={styles.questionLabel}>{t.questionLabel}</Text>
               <Text style={styles.questionText}>{devotional.question}</Text>
+              <ReflectionNote key={devotional.id} lang={lang} savedText={reflectionText} onSave={onSaveReflection} />
             </View>
-            <ListenPill lang={lang} speaking={speaking} onPress={toggleListening} />
+            <ListenPill lang={lang} speaking={listening === 'active'} onPress={toggleListening} />
           </View>
         )}
 
@@ -437,7 +579,7 @@ export function DailyMomentFlow({
             <Text style={styles.eyebrow}>{t.prayerEyebrow}</Text>
             <Text accessibilityRole="header" style={styles.prayerText}>{devotional.prayer}</Text>
             <View style={styles.pillRow}>
-              <ListenPill lang={lang} speaking={speaking} onPress={toggleListening} />
+              <ListenPill lang={lang} speaking={listening === 'active'} onPress={toggleListening} />
             </View>
             <PrayerFavorite lang={lang} saved={prayerSaved} onChange={onPrayerSavedChange} />
 
@@ -494,6 +636,9 @@ export function DailyMomentFlow({
               </Pressable>
             </View>
           </View>
+        )}
+        {listening === 'error' && (
+          <Text accessibilityLiveRegion="polite" style={styles.listeningError}>{t.listeningError}</Text>
         )}
       </View>
 
@@ -578,11 +723,16 @@ export function SavedVersesView({
     .filter((item): item is DailyDevotional => Boolean(item));
   const visibleItems = items.filter(item => matchesSearch(query, item.title, item.verse, item.reference));
   const visiblePrayers = prayers.filter(item => matchesSearch(query, item.title, item.prayer));
-  const visibleEntries = journalEntries.filter(({ dateKey, text, source }) => matchesSearch(query,
-    text, formatShortDate(dateKey, lang),
+  const visibleEntries = journalEntries.map(({ source, ...entry }) => ({
+    ...entry,
+    source,
+    question: source?.type === 'reflection' ? getDevotionalById(source.devotionalId, lang)?.question : undefined,
+  })).filter(({ dateKey, text, source, question }) => matchesSearch(query,
+    text, formatShortDate(dateKey, lang), question,
     source?.type === 'bible' ? source.reference : undefined,
     source?.type === 'bible' ? source.text : undefined,
     source?.type === 'mood' ? t.moods[source.mood] : undefined,
+    source?.type === 'reflection' ? t.stageTabs[1] : undefined,
   ));
   const tabs = {
     verses: { label: t.savedTabVerses, heading: t.savedLabel, count: items.length },
@@ -795,7 +945,7 @@ export function SavedVersesView({
               </View>
             </View>
           ) : (
-            visibleEntries.map(({ source, ...entry }) => (
+            visibleEntries.map(({ source, question, ...entry }) => (
               <View key={entry.id} style={styles.savedCard}>
                 <View style={styles.savedCardTop}>
                   <View style={styles.journalMeta}>
@@ -803,6 +953,7 @@ export function SavedVersesView({
                     {source?.type === 'mood' && (
                       <Text style={styles.journalSource}>{t.moodTitle} · {t.moods[source.mood]}</Text>
                     )}
+                    {source?.type === 'reflection' && <Text style={styles.journalSource}>{t.stageTabs[1]}</Text>}
                   </View>
                   <Pressable
                     accessibilityRole="button"
@@ -814,6 +965,7 @@ export function SavedVersesView({
                     <Text style={styles.deleteX}>✕</Text>
                   </Pressable>
                 </View>
+                {question && <Text style={styles.savedTitle}>{question}</Text>}
                 {source?.type === 'bible' && (
                   <>
                     <Text style={styles.savedTitle}>{source.reference}</Text>
@@ -931,6 +1083,7 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '45deg' }],
   },
   cardBody: { alignItems: 'center', gap: 10 },
+  listeningError: { marginTop: 10, textAlign: 'center', color: '#9a4326', fontFamily: fonts.medium, fontSize: 14 },
   eyebrow: {
     color: '#80602f',
     fontFamily: fonts.semibold,
@@ -975,6 +1128,10 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   questionText: { color: '#3b2f23', fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, textAlign: 'center' },
+  reflectionNote: { width: '100%', alignItems: 'center', gap: 6 },
+  reflectionToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 10 },
+  reflectionInput: { minHeight: 86, backgroundColor: '#fcf6ea', textAlignVertical: 'top' },
+  reflectionSave: { minHeight: 44, justifyContent: 'center' },
 
   timerBox: { width: '100%', alignItems: 'center', gap: 10, marginTop: 6, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#e7dac2' },
   durationRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
