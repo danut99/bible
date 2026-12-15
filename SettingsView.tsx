@@ -25,7 +25,7 @@ export function SettingsView({
   lang,
   settings,
   statusNote,
-  completedToday,
+  currentMomentCompleted,
   section,
   onSectionChange,
   onChange,
@@ -36,7 +36,7 @@ export function SettingsView({
   lang: Lang;
   settings: ReminderSettings;
   statusNote: string | null;
-  completedToday: boolean;
+  currentMomentCompleted: boolean;
   section: SettingsSection;
   onSectionChange: (section: SettingsSection) => void;
   onChange: (next: ReminderSettings) => void;
@@ -96,11 +96,13 @@ export function SettingsView({
           <View style={styles.timeRow}>
             <Text style={styles.timeLabel}>{t.settingsTimeLabel}</Text>
             <View style={styles.stepper}>
-              <Pressable accessibilityRole="button" onPress={() => stepMorning(-30)} style={styles.stepBtn}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t.earlierA11y.replace('{moment}', t.settingsMorning)}
+                hitSlop={8} onPress={() => stepMorning(-30)} style={styles.stepBtn}>
                 <Text style={styles.stepBtnText}>−</Text>
               </Pressable>
               <Text style={styles.timeValue}>{formatHour(settings.morningHour, settings.morningMinute)}</Text>
-              <Pressable accessibilityRole="button" onPress={() => stepMorning(30)} style={styles.stepBtn}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t.laterA11y.replace('{moment}', t.settingsMorning)}
+                hitSlop={8} onPress={() => stepMorning(30)} style={styles.stepBtn}>
                 <Text style={styles.stepBtnText}>+</Text>
               </Pressable>
             </View>
@@ -123,11 +125,13 @@ export function SettingsView({
           <View style={styles.timeRow}>
             <Text style={styles.timeLabel}>{t.settingsTimeLabel}</Text>
             <View style={styles.stepper}>
-              <Pressable accessibilityRole="button" onPress={() => stepMidday(-30)} style={styles.stepBtn}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t.earlierA11y.replace('{moment}', t.settingsMidday)}
+                hitSlop={8} onPress={() => stepMidday(-30)} style={styles.stepBtn}>
                 <Text style={styles.stepBtnText}>−</Text>
               </Pressable>
               <Text style={styles.timeValue}>{formatHour(settings.middayHour, settings.middayMinute)}</Text>
-              <Pressable accessibilityRole="button" onPress={() => stepMidday(30)} style={styles.stepBtn}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t.laterA11y.replace('{moment}', t.settingsMidday)}
+                hitSlop={8} onPress={() => stepMidday(30)} style={styles.stepBtn}>
                 <Text style={styles.stepBtnText}>+</Text>
               </Pressable>
             </View>
@@ -150,11 +154,13 @@ export function SettingsView({
           <View style={styles.timeRow}>
             <Text style={styles.timeLabel}>{t.settingsTimeLabel}</Text>
             <View style={styles.stepper}>
-              <Pressable accessibilityRole="button" onPress={() => stepEvening(-30)} style={styles.stepBtn}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t.earlierA11y.replace('{moment}', t.settingsEvening)}
+                hitSlop={8} onPress={() => stepEvening(-30)} style={styles.stepBtn}>
                 <Text style={styles.stepBtnText}>−</Text>
               </Pressable>
               <Text style={styles.timeValue}>{formatHour(settings.eveningHour, settings.eveningMinute)}</Text>
-              <Pressable accessibilityRole="button" onPress={() => stepEvening(30)} style={styles.stepBtn}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t.laterA11y.replace('{moment}', t.settingsEvening)}
+                hitSlop={8} onPress={() => stepEvening(30)} style={styles.stepBtn}>
                 <Text style={styles.stepBtnText}>+</Text>
               </Pressable>
             </View>
@@ -168,7 +174,7 @@ export function SettingsView({
         )}
       </View>}
 
-      {section === 'shield' && <QuietShieldSettings lang={lang} completedToday={completedToday} />}
+      {section === 'shield' && <QuietShieldSettings lang={lang} currentMomentCompleted={currentMomentCompleted} />}
 
       {section === 'general' && <View style={styles.card}>
         <Pressable accessibilityRole="button" onPress={onReplayStory} style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}>

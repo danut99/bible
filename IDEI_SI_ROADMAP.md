@@ -1,51 +1,53 @@
 # Tova · Idei, Funcționalități Unice & Roadmap
 
 ## 1. Ce este deja implementat (v0.1)
-- **Identitate vizuală & Brand:** Tova (din ebraicul *tov* = „bun”, Geneza 1:31) + logo cu felinar ambrat + păstor animat 2D.
-- **Povestea de început (Geneza 1–2):** 8 pași cu treceri line, balon de text lângă păstor, vizibil corect inclusiv pe `320×640`.
-- **Ecran principal dinamic:** adaptat automat după ora zilei (**Dimineață · Zi · Seară**), cu 3 ipostaze de păstor și bara cu luminițele săptămânii (`L–D` / `M–S`).
-- **Răgazul zilnic în 3 pași.** `Verset` · `Reflecție` (cu întrebare personală) · `Rugăciune & liniște` (cu cronometru de 1, 2 sau 3 minute care se pune pe pauză când părăsești aplicația). Rotația durează 30 de zile și cuprinde 90 de răgazuri offline în română și engleză, câte 30 pentru fiecare moment al zilei.
-- **Descoperă.** Carusel orizontal ilustrat cu 48 de carduri în română și engleză, câte 12 pentru Personaje, Minuni, Pilde și Versete.
-- **Versete salvate & Share:** favorite salvate local (`AsyncStorage`) + buton **Share / Trimite** (meniu nativ pe mobil, copiere pe web).
-- **Setări & Notificări locale:** 3 notificări blânde zilnice (**Dimineața · În timpul zilei · Seara**) via `expo-notifications`, complet **EN / RO** (default `EN`) cu steaguri vectoriale.
+- **Identitate vizuală & Brand:** Tova (din ebraicul *tov* = „bun”, Geneza 1:31) + logo cu felinar ambrat + păstor animat 2D. Imaginile sunt în `.webp`.
+- **Povestea de început (Geneza 1–2):** 8 pași cu treceri line, cu opțiunea „Intră direct în Tova”.
+- **Ecran principal dinamic:** adaptat după ora zilei (**Dimineață · Zi · Seară**), cu luminițele săptămânii. Ziua Tova începe la 05:00, așa că un răgaz făcut după miezul nopții aparține serii dinainte.
+- **Răgazul zilnic în 3 pași.** `Verset` · `Reflecție` · `Rugăciune & liniște` (cronometru de 1, 2 sau 3 minute). 90 de răgazuri offline în română și engleză, câte 30 pentru fiecare moment al zilei, cu reluare de la ultimul pas.
+- **Descoperă.** Carusel cu 48 de carduri în română și engleză, câte 12 pentru Personaje, Minuni, Pilde și Versete.
+- **Cititor de Biblie.** Pasajul complet și capitolul în context (Cornilescu 1924 / Berean Standard Bible), cu salvarea unui fragment în jurnal.
+- **„Cum te simți?”** 5 stări (*Stresat · Obosit · Singur · Am o decizie · Recunoscător*), fiecare cu verset, explicație, rugăciune și notă proprie.
+- **Jurnal „Un lucru bun de azi”.** Câmp opțional la finalul serii și în Favorite, alături de versete și rugăciuni salvate.
+- **Insigne.** 10 insigne pentru momente, pilde, favorite și capitole citite.
+- **Setări & Notificări locale:** 3 mementouri zilnice (**Dimineața · În timpul zilei · Seara**), interfață **EN / RO**.
+- **Android:** widget cu versetul zilei (se actualizează la miezul nopții și când se schimbă decorul) și **Quiet Shield**, care pune pe pauză aplicațiile alese în fiecare moment al zilei până termini răgazul. Rămâne activ până îl oprești, inclusiv după repornirea telefonului.
+- **Verificări automate:** `npm run typecheck` și `npm test` rulează în workflow-ul EAS înainte de buildul APK.
 
 ---
 
-## 2. Funcționalități unice pentru v1.1 – v1.5 (inspirate din lipsurile altor aplicații)
+## 2. Funcționalități pentru v1.1 – v1.5
 
-### A. „Un lucru bun de azi” — Micro-jurnal de 1 rând *(prioritate #1)*
-- **De ce e unic:** leagă direct numele **Tova** (*„bun”*) de un obicei zilnic simplu, fără jurnale greoaie.
-- **Cum funcționează:**
-  - La pasul 3 din **Momentul de seară**, apare un câmp opțional de 1 rând: *„Ce lucru bun ai văzut azi?”* / *„One good thing from today”*.
-  - Se salvează privat local în `AsyncStorage` (`tova.good-things.v1`) cu data.
-  - În ecranul de **Favorite** (`♡`), apar 2 tab-uri curate: **`Versete`** | **`Jurnal (Tova)`**, unde poți reciti oricând lucrurile bune adunate.
+### A. Clopoțel fin & sunet ambiental la cronometrul de rugăciune
+- Utilizatorii pot închide ochii în timpul rugăciunii fără să verifice ecranul.
+- Adăugăm `expo-audio` + 1–2 fișiere audio foarte mici: un clopoțel cald la `0:00` și opțional un sunet ambiental blând.
 
-### B. „Cum te simți acum?” — Ajutor instant pe stare (SOS de 20 secunde)
-- **De ce e unic:** când ești stresat, obosit sau nu poți dormi, primești pace în 1 atingere, fără 5 meniuri.
-- **Cum funcționează:**
-  - 5 stări clare: *Stresat · Obosit · Singur · Am o decizie · Recunoscător*.
-  - Îți afișează imediat: 1 verset potrivit + 1 rugăciune de 15 secunde + (opțional) un cerc blând de respirație ghidată (`Inspiră 4s · Expiră 4s`) animat cu `Animated`.
+### B. Statistici blânde pentru Quiet Shield
+- „Ai ales liniștea de 12 ori săptămâna aceasta”, legat de insigne, fără să culpabilizeze.
 
-### C. Clopoțel fin & sunet ambiental la cronometrul de rugăciune
-- **De ce e unic:** utilizatorii pot închide ochii în timpul rugăciunii fără să verifice ecranul (funcție pentru care Hallow/Abide cer abonament mare).
-- **Cum funcționează:**
-  - Adăugăm `expo-audio` + 1–2 fișiere audio foarte mici (`.mp3` / `.m4a` sub 100 KB): un clopoțel cald la `0:00` și opțional un toggle de sunet ambiental blând (valuri / liniște).
+### C. Export și backup al jurnalului
+- Export JSON/text și import pe un telefon nou. Astăzi datele rămân doar local.
+
+### D. Plan de lectură pe 7 sau 30 de zile
+- De exemplu Psalmi sau Evanghelia după Ioan, folosind cititorul de Biblie existent.
+
+### E. Revenire blândă după o pauză
+- „Bine ai revenit, începe răgazul de azi”, fără sentimentul de vină după zilele ratate.
+
+### F. Imagine pentru share
+- Versetul pe decorul Tova, pentru WhatsApp și Instagram.
 
 ---
 
-## 3. Upgrade-uri native (după primul build pe telefon via EAS Build)
+## 3. Upgrade-uri native
 
-### A. Optimizare imagini (înainte de publicare)
-- Convertim PNG-urile mari (`2.0–2.4 MB` fiecare) din `assets/onboarding/` în `.webp` comprimat — scade dimensiunea aplicației de la ~33 MB la **~5–6 MB** și face tranzițiile instant.
-- Opțional: înlocuim fundalurile Home cu cele 3 decoruri dedicate din [DECORURI_HOME.md](./DECORURI_HOME.md) + particule discrete de sezon în cod (0 MB în plus).
+### A. iOS
+- **Widget:** `expo-widgets` pe Home Screen și Lock Screen cu versetul zilei.
+- **Cititorul de Biblie:** componenta DOM folosită pe iOS are nevoie de `react-native-webview`.
+- **Quiet Shield:** Apple **Screen Time API** (`FamilyControls` + `ManagedSettings`). Necesită cont Apple Developer și aprobare de la Apple pentru entitlement-ul `Family Controls`.
 
-### B. Widget pe Home Screen & Lock Screen
-- **iOS (Expo 58):** `expo-widgets` (componente React, fără SwiftUI manual) — `accessoryRectangular` pe Lock Screen + `systemSmall`/`systemMedium` pe Home Screen cu versetul zilei.
-- **Android:** `react-native-android-widget` cu cardul versetului zilei.
-
-### C. „Quiet Shield” — Blocare opțională de aplicații distractive (v1.5 / Pro)
-- **Android:** modul nativ Kotlin cu `UsageStatsManager` + `SYSTEM_ALERT_WINDOW` (overlay Tova înainte să se deschidă Instagram/TikTok până termini momentul zilei; evităm `AccessibilityService` pentru aprobare ușoară în Google Play).
-- **iOS:** Apple **Screen Time API** (`FamilyControls` + `ManagedSettings`, ex. prin `react-native-device-activity`) — necesită cont Apple Developer ($99/an) și aprobare manuală de la Apple pentru entitlement-ul `Family Controls` (1–3 săptămâni).
+### B. Google Play pentru Quiet Shield
+- Declarația pentru serviciul în prim-plan `specialUse`, plus explicarea permisiunilor de acces la utilizare și afișare peste alte aplicații.
 
 ---
 

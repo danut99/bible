@@ -3,7 +3,6 @@ package expo.modules.tovaandroid
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -24,15 +23,19 @@ class TovaAndroidModule : Module() {
       DailyVerseWidget.refresh(context)
     }
 
-    AsyncFunction("setShieldCompletedDay") { day: String ->
-      context.tovaPreferences().edit().putString("completedDay", day).apply()
+    AsyncFunction("setShieldCompletedMoments") { day: String, moments: List<String> ->
+      context.tovaPreferences().edit()
+        .putStringSet("completedMoments", moments.map { "$day:$it" }.toSet())
+        .remove("completedDay")
+        .apply()
     }
 
     AsyncFunction("getShieldState") {
+      resumeShieldIfEnabled()
       mapOf(
         "usageAccess" to context.hasUsageAccess(),
         "overlayAccess" to Settings.canDrawOverlays(context),
-        "running" to QuietShieldService.running,
+        "running" to (QuietShieldService.running || shieldEnabled()),
         "selectedApps" to context.selectedShieldPackages().toList(),
       )
     }
@@ -46,7 +49,10 @@ class TovaAndroidModule : Module() {
     AsyncFunction("setShieldApps") { packages: List<String> ->
       val selected = packages.intersect(quietShieldPackages)
       context.tovaPreferences().edit().putStringSet("shieldApps", selected).apply()
-      if (selected.isEmpty()) context.stopService(Intent(context, QuietShieldService::class.java))
+      if (selected.isEmpty()) {
+        context.tovaPreferences().edit().putBoolean("shieldEnabled", false).apply()
+        context.stopService(Intent(context, QuietShieldService::class.java))
+      }
       selected.toList()
     }
 
@@ -60,21 +66,30 @@ class TovaAndroidModule : Module() {
     }
 
     AsyncFunction("startShield") {
-      val selected = context.selectedShieldPackages()
-      if (selected.none(::canLaunch) || !context.hasUsageAccess() || !Settings.canDrawOverlays(context)) {
+      if (!context.canStartShield()) {
         return@AsyncFunction false
       }
-      val intent = Intent(context, QuietShieldService::class.java)
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        context.startForegroundService(intent)
-      } else {
-        context.startService(intent)
-      }
+      context.startShieldService()
+      context.tovaPreferences().edit().putBoolean("shieldEnabled", true).apply()
       true
     }
 
+    AsyncFunction("resumeShield") {
+      resumeShieldIfEnabled()
+    }
+
     AsyncFunction("stopShield") {
+      context.tovaPreferences().edit().putBoolean("shieldEnabled", false).apply()
       context.stopService(Intent(context, QuietShieldService::class.java))
+    }
+  }
+
+  private fun shieldEnabled(): Boolean =
+    context.tovaPreferences().getBoolean("shieldEnabled", false)
+
+  private fun resumeShieldIfEnabled() {
+    if (shieldEnabled() && !QuietShieldService.running && context.canStartShield()) {
+      context.startShieldService()
     }
   }
 

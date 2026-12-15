@@ -63,17 +63,22 @@ function formatClock(totalSeconds: number) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export function WeekLights({ log, lang }: { log: DailyLog; lang: Lang }) {
-  const days = getWeekDays(lang);
+export function WeekLights({ log, lang, today }: { log: DailyLog; lang: Lang; today: Date }) {
+  const t = strings[lang];
+  const days = getWeekDays(lang, today);
   return (
     <View style={styles.weekBar} accessibilityRole="summary">
-      {days.map(({ key, label, isToday }) => {
+      {days.map(({ key, label, date, isToday }) => {
         const entry = log[key];
         const count = [entry?.morning, entry?.midday, entry?.evening].filter(Boolean).length;
         const lit = count > 0;
         const multi = count >= 2;
+        const dayName = date.toLocaleDateString(lang === 'ro' ? 'ro-RO' : 'en-US', { weekday: 'long' });
+        const a11yLabel = t.weekLightA11y
+          .replace('{day}', isToday ? `${dayName}, ${t.todayA11y}` : dayName)
+          .replace('{count}', String(count));
         return (
-          <View key={key} style={styles.weekDay}>
+          <View key={key} style={styles.weekDay} accessible accessibilityLabel={a11yLabel}>
             <View style={[styles.weekDot, lit && styles.weekDotLit, isToday && styles.weekDotToday]}>
               {multi && <View style={styles.weekDotCore} />}
             </View>
@@ -755,7 +760,7 @@ const styles = StyleSheet.create({
   },
   cardBody: { alignItems: 'center', gap: 10 },
   eyebrow: {
-    color: '#9c7844',
+    color: '#80602f',
     fontFamily: fonts.semibold,
     fontSize: 11.5,
     letterSpacing: 1.3,
@@ -791,7 +796,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   questionLabel: {
-    color: '#9c7844',
+    color: '#80602f',
     fontFamily: fonts.semibold,
     fontSize: 10.5,
     letterSpacing: 1.2,
@@ -849,7 +854,7 @@ const styles = StyleSheet.create({
   savedTabText: { color: '#fcf2d9c8', fontFamily: fonts.medium, fontSize: 13.5 },
   savedTabTextActive: { color: '#2b221a', fontFamily: fonts.semibold },
   goodInputBox: { width: '100%', gap: 5, marginTop: 2 },
-  goodInputLabel: { color: '#9c7844', fontFamily: fonts.semibold, fontSize: 10.5, letterSpacing: 1.1, textAlign: 'center' },
+  goodInputLabel: { color: '#80602f', fontFamily: fonts.semibold, fontSize: 10.5, letterSpacing: 1.1, textAlign: 'center' },
   goodInput: {
     width: '100%',
     backgroundColor: '#f3e8d2',
@@ -878,7 +883,7 @@ const styles = StyleSheet.create({
   quickAddBtnText: { color: '#3b2610', fontFamily: fonts.semibold, fontSize: 13.5 },
   journalSaved: { color: '#4d6249', fontFamily: fonts.medium, fontSize: 14 },
   journalSaveError: { color: '#9a4326', fontFamily: fonts.medium, fontSize: 14 },
-  deleteX: { color: '#9c7844', fontFamily: fonts.semibold, fontSize: 13 },
+  deleteX: { color: '#80602f', fontFamily: fonts.semibold, fontSize: 13 },
   savedList: { width: '100%', gap: 12 },
   savedCard: {
     width: '100%',

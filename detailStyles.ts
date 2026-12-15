@@ -24,10 +24,10 @@ export const detailStyles = StyleSheet.create({
     borderColor: '#ffffffc4',
     boxShadow: '0px 10px 24px #0a141045',
   },
-  eyebrow: { color: '#9c7844', fontFamily: fonts.semibold, fontSize: 11.5, letterSpacing: 1.3 },
+  eyebrow: { color: '#80602f', fontFamily: fonts.semibold, fontSize: 11.5, letterSpacing: 1.3 },
   actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
   actionRowText: { color: '#2b221a', fontFamily: fonts.medium, fontSize: 15.5 },
-  actionRowArrow: { color: '#9c7844', fontFamily: fonts.semibold, fontSize: 22, lineHeight: 24 },
+  actionRowArrow: { color: '#80602f', fontFamily: fonts.semibold, fontSize: 22, lineHeight: 24 },
   divider: { height: 1, backgroundColor: '#e8dcc4' },
   pressed: { opacity: 0.72 },
 });

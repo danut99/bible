@@ -1,4 +1,4 @@
-import { momentKinds, type MomentKind } from './daily';
+import { getWeekDays, momentKinds, type DailyLog, type MomentKind } from './daily';
 import { categoryFilters, type FeedCategory } from './verses';
 
 export type MomentStage = 0 | 1 | 2;
@@ -22,6 +22,17 @@ export const emptyReadingProgress: ReadingProgress = {
   moments: {},
   discover: { category: 'character', cards: {} },
 };
+
+// Removes the lights and unfinished moments of the week that contains `today`, keeping older history.
+export function clearWeekProgress(log: DailyLog, progress: ReadingProgress, today: Date) {
+  const week = new Set(getWeekDays('en', today).map(day => day.key));
+  const moments = Object.fromEntries(Object.entries(progress.moments)
+    .filter(([, moment]) => !week.has(moment.dateKey))) as ReadingProgress['moments'];
+  return {
+    log: Object.fromEntries(Object.entries(log).filter(([key]) => !week.has(key))) as DailyLog,
+    progress: { ...progress, moments },
+  };
+}
 
 export function readReadingProgress(raw: string | null): ReadingProgress {
   if (!raw) return emptyReadingProgress;

@@ -7,7 +7,7 @@ import { tovaAndroid, type ShieldApp, type ShieldState } from './tovaAndroid';
 
 const labels = {
   ro: {
-    description: 'Aplicațiile alese sunt puse pe pauză până închei un moment de liniște cu Dumnezeu.',
+    description: 'Dimineața, la prânz și seara, aplicațiile alese sunt puse pe pauză până închei momentul de liniște cu Dumnezeu.',
     choose: 'Alege aplicațiile',
     unavailable: 'Indisponibilă',
     usage: 'Acces la utilizare',
@@ -17,13 +17,13 @@ const labels = {
     settingsHelp: 'Activează aceste permisiuni pentru Tova în setările Android.',
     start: 'Pornește Quiet Shield',
     stop: 'Oprește Quiet Shield',
-    completed: 'Ai încheiat deja un moment de liniște azi. Quiet Shield se aplică din nou mâine cât timp este activ.',
+    completed: 'Ai încheiat momentul acesta. Quiet Shield revine la următorul moment al zilei.',
     error: 'Quiet Shield nu a putut aplica modificarea. Încearcă din nou.',
     retry: 'Reîncearcă',
     later: 'Mai târziu',
   },
   en: {
-    description: 'Your selected apps stay paused until you finish a quiet moment with God.',
+    description: 'Each morning, midday and evening, your selected apps stay paused until you finish that quiet moment with God.',
     choose: 'Choose apps',
     unavailable: 'Unavailable',
     usage: 'Usage access',
@@ -33,7 +33,7 @@ const labels = {
     settingsHelp: 'Enable these permissions for Tova in Android settings.',
     start: 'Start Quiet Shield',
     stop: 'Turn off Quiet Shield',
-    completed: 'You already finished a quiet moment today. Quiet Shield resumes tomorrow while it stays on.',
+    completed: 'You finished this moment. Quiet Shield returns at the next moment of the day.',
     error: 'Quiet Shield could not apply the change. Try again.',
     retry: 'Retry',
     later: 'Maybe later',
@@ -49,16 +49,16 @@ export function QuietShieldIntro({ lang, onContinue, onClose }: {
     <Modal animationType="fade" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <ScrollView style={styles.dialog} bounces={false} keyboardShouldPersistTaps="handled">
-          <QuietShieldSettings lang={lang} completedToday={false} onContinue={onContinue} onClose={onClose} />
+          <QuietShieldSettings lang={lang} currentMomentCompleted={false} onContinue={onContinue} onClose={onClose} />
         </ScrollView>
       </View>
     </Modal>
   );
 }
 
-export function QuietShieldSettings({ lang, completedToday, onContinue, onClose }: {
+export function QuietShieldSettings({ lang, currentMomentCompleted, onContinue, onClose }: {
   lang: Lang;
-  completedToday: boolean;
+  currentMomentCompleted: boolean;
   onContinue?: () => void;
   onClose?: () => void;
 }) {
@@ -70,19 +70,21 @@ export function QuietShieldSettings({ lang, completedToday, onContinue, onClose 
   const [hasError, setHasError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const pending = useRef(false);
+  const refreshVersion = useRef(0);
 
   useEffect(() => {
     if (!native) return;
     let active = true;
     function refresh() {
       if (!native || pending.current) return;
+      const version = ++refreshVersion.current;
       Promise.all([native.getShieldState(), native.getShieldApps()]).then(([next, choices]) => {
-        if (!active || pending.current) return;
+        if (!active || pending.current || version !== refreshVersion.current) return;
         setSettings(next);
         setApps(choices);
         setHasError(false);
       }).catch(() => {
-        if (active) setHasError(true);
+        if (active && version === refreshVersion.current) setHasError(true);
       });
     }
     refresh();
@@ -107,6 +109,7 @@ export function QuietShieldSettings({ lang, completedToday, onContinue, onClose 
   async function perform(action: () => Promise<unknown>) {
     if (pending.current) return;
     pending.current = true;
+    refreshVersion.current++;
     setBusy(true);
     setHasError(false);
     try {
@@ -204,7 +207,7 @@ export function QuietShieldSettings({ lang, completedToday, onContinue, onClose 
             disabled={busy || (!settings.running && !canStart)}
             tone={settings.running ? 'moss' : 'honey'}
           />
-          {completedToday && settings.running && <Text style={styles.note}>{t.completed}</Text>}
+          {currentMomentCompleted && settings.running && <Text style={styles.note}>{t.completed}</Text>}
         </>
       )}
       {hasError && (

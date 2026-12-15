@@ -3,6 +3,7 @@
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
   <queries>
     <package android:name="com.facebook.katana" />
@@ -13,6 +14,14 @@
   </queries>
 
   <application>
+    <receiver
+      android:name="expo.modules.tovaandroid.QuietShieldBootReceiver"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+      </intent-filter>
+    </receiver>
+
     <receiver
       android:name="expo.modules.tovaandroid.DailyVerseWidget"
       android:exported="false"

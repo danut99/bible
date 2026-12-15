@@ -288,7 +288,7 @@ export function VerseScroll({
               <Pressable
                 key={it.id}
                 accessibilityRole="button"
-                accessibilityLabel={`Card ${idx + 1}`}
+                accessibilityLabel={t.cardA11y.replace('{n}', String(idx + 1)).replace('{total}', String(items.length))}
                 aria-pressed={idx === safeIndex}
                 hitSlop={6}
                 onPress={() => goToIndex(idx)}

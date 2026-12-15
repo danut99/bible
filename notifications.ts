@@ -63,15 +63,44 @@ export function listenToMomentReminders(onOpen: (kind: MomentKind) => void) {
   return () => subscription.remove();
 }
 
-export async function syncReminders(settings: ReminderSettings, lang: Lang = 'ro'): Promise<'ok' | 'web' | 'denied'> {
-  if (Platform.OS === 'web') return 'web';
-  const t = strings[lang];
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+    }),
+  });
+}
 
+export type ReminderSyncResult = 'ok' | 'web' | 'denied' | 'error' | 'superseded';
+
+let syncQueue: Promise<unknown> = Promise.resolve();
+let latestSync = 0;
+
+// Each sync cancels and recreates every reminder, so overlapping runs could leave duplicates.
+// Run them one at a time and skip any request that a newer one has already replaced.
+export function syncReminders(settings: ReminderSettings, lang: Lang = 'ro'): Promise<ReminderSyncResult> {
+  const request = ++latestSync;
+  const run = syncQueue.then(() => request === latestSync ? applyReminders(settings, lang) : 'superseded' as const);
+  syncQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function applyReminders(settings: ReminderSettings, lang: Lang): Promise<ReminderSyncResult> {
+  if (Platform.OS === 'web') return 'web';
   try {
-    await Notifications.cancelAllScheduledNotificationsAsync();
-  } catch {
-    return 'denied';
+    return await scheduleReminders(settings, lang);
+  } catch (error) {
+    console.error('Could not schedule Tova reminders', error);
+    return 'error';
   }
+}
+
+async function scheduleReminders(settings: ReminderSettings, lang: Lang): Promise<ReminderSyncResult> {
+  const t = strings[lang];
+  await Notifications.cancelAllScheduledNotificationsAsync();
 
   if (!settings.morningEnabled && !settings.middayEnabled && !settings.eveningEnabled) {
     return 'ok';

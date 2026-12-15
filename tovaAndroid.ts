@@ -13,13 +13,14 @@ export type ShieldState = {
 export const tovaAndroid = Platform.OS === 'android'
   ? requireOptionalNativeModule<{
       syncWidget(rotationStart: number, verses: string, language: string): Promise<void>;
-      setShieldCompletedDay(day: string): Promise<void>;
+      setShieldCompletedMoments(day: string, moments: MomentKind[]): Promise<void>;
       getShieldState(): Promise<ShieldState>;
       getShieldApps(): Promise<ShieldApp[]>;
       setShieldApps(packages: string[]): Promise<string[]>;
       openUsageAccess(): Promise<void>;
       openOverlayAccess(): Promise<void>;
       startShield(): Promise<boolean>;
+      resumeShield(): Promise<void>;
       stopShield(): Promise<boolean>;
     }>('TovaAndroid')
   : null;

@@ -239,9 +239,22 @@ export function getDateKey(date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+export const dayStartHour = 5;
+
+// A Tova day runs from 05:00 until 04:59, so a moment after midnight still belongs to the evening before.
+// The returned date is noon of that day; use it for dates only, never for the current period.
+export function getTovaDay(date = new Date()): Date {
+  const offset = date.getHours() < dayStartHour ? -1 : 0;
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset, 12);
+}
+
+export function getTovaDayKey(date = new Date()): string {
+  return getDateKey(getTovaDay(date));
+}
+
 export function getCurrentPeriod(date = new Date()): MomentKind {
   const hour = date.getHours();
-  if (hour >= 5 && hour < 12) return 'morning';
+  if (hour >= dayStartHour && hour < 12) return 'morning';
   if (hour >= 12 && hour < 18) return 'midday';
   return 'evening';
 }
@@ -284,6 +297,6 @@ export function getWeekDays(lang: Lang = 'ro', date = new Date()) {
   return strings[lang].dayLabels.map((label, idx) => {
     const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + idx);
     const key = getDateKey(d);
-    return { key, label, isToday: key === todayKey };
+    return { key, label, date: d, isToday: key === todayKey };
   });
 }

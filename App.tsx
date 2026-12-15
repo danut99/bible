@@ -15,12 +15,12 @@ import { badgesKey, useBadges } from './badges';
 import { AvatarButton, BadgeCollection, BadgeUnlock, ProfileMenu } from './BadgeViews';
 import { bibleEditions } from './bible';
 import { BibleReader } from './BibleReader';
-import { getCurrentPeriod, getDailyDevotional, getDailyVerseRotation, getDateKey, momentKinds, type DailyLog, type MomentKind } from './daily';
+import { getCurrentPeriod, getDailyDevotional, getDailyVerseRotation, getDateKey, getTovaDay, getTovaDayKey, momentKinds, type DailyLog, type MomentKind } from './daily';
 import { DailyMomentFlow, MomentTabs, SavedVersesView, WeekLights, type JournalEntry } from './DailyMoment';
 import { MoodEntry, MoodSupport } from './MoodSupport';
 import { detectDeviceLang, strings, type Lang } from './i18n';
 import { defaultSettings, listenToMomentReminders, syncReminders, type ReminderSettings } from './notifications';
-import { emptyReadingProgress, readReadingProgress, type DiscoverPosition, type MomentProgress, type MomentStage, type ReadingProgress } from './readingProgress';
+import { clearWeekProgress, emptyReadingProgress, readReadingProgress, type DiscoverPosition, type MomentProgress, type MomentStage, type ReadingProgress } from './readingProgress';
 import { SettingsView, type SettingsSection } from './SettingsView';
 import { QuietShieldIntro } from './QuietShieldSettings';
 import { VerseScroll } from './VerseScroll';
@@ -68,7 +68,7 @@ function Opening() {
   const [readingProgress, setReadingProgress] = useState(emptyReadingProgress);
   const storedReadingProgress = useRef(emptyReadingProgress);
   const readingProgressWrite = useRef<Promise<void>>(Promise.resolve());
-  const [momentDate, setMomentDate] = useState(() => new Date());
+  const [momentDate, setMomentDate] = useState(() => getTovaDay());
   const [requestedDestination, setRequestedDestination] = useState<TovaDestination | null>(null);
   const [periodOverride, setPeriodOverride] = useState<MomentKind | null>(null);
   const [clock, setClock] = useState(() => new Date());
@@ -91,9 +91,10 @@ function Opening() {
     : step === 'morning' || step === 'midday' || step === 'evening' ? 370 + bottom
     : 104 + bottom;
   const dialogueTop = Math.max(top + 58, artworkHeight - figureBottom - getShepherdSize(width, artworkHeight) - 60);
-  const todayKey = getDateKey(clock);
+  const todayKey = getTovaDayKey(clock);
   const todayEntry = dailyLog[todayKey];
-  const completedToday = momentKinds.some(kind => todayEntry?.[kind]);
+  const completedMomentsKey = momentKinds.filter(kind => todayEntry?.[kind]).join(',');
+  const currentMomentCompleted = !!todayEntry?.[getCurrentPeriod(clock)];
   const favoritesCount = savedVerses.length + savedPrayers.length;
   const headerTop = Math.max(12, top + 6);
   const showBadgeUnlock = ready && badges.pending.length > 0 && !bibleRequest && !showShieldIntro && !profileOpen;
@@ -106,6 +107,10 @@ function Opening() {
     });
     return () => { clearInterval(timer); subscription.remove(); };
   }, []);
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') document.documentElement.lang = lang;
+  }, [lang]);
 
   useEffect(() => listenToMomentReminders(setRequestedDestination), []);
   useEffect(() => listenToAndroidLinks(setRequestedDestination), []);
@@ -132,8 +137,20 @@ function Opening() {
 
   useEffect(() => {
     if (!ready || !tovaAndroid) return;
-    tovaAndroid.setShieldCompletedDay(completedToday ? todayKey : '').catch(() => undefined);
-  }, [ready, todayKey, completedToday]);
+    const moments = completedMomentsKey ? completedMomentsKey.split(',') as MomentKind[] : [];
+    tovaAndroid.setShieldCompletedMoments(todayKey, moments).catch(() => undefined);
+  }, [ready, todayKey, completedMomentsKey]);
+
+  useEffect(() => {
+    if (!ready || !tovaAndroid) return;
+    const android = tovaAndroid;
+    const resume = () => android.resumeShield().catch(error => console.error('Could not resume Quiet Shield', error));
+    if (AppState.currentState === 'active') void resume();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void resume();
+    });
+    return () => subscription.remove();
+  }, [ready]);
 
   useEffect(() => {
     if (!tovaAndroid || !ready || !hasFinishedStory || hasSeenShieldIntro || step !== 'home') return;
@@ -305,35 +322,39 @@ function Opening() {
   function changeLang(next: Lang) {
     setLang(next);
     AsyncStorage.setItem(langKey, next).catch(() => undefined);
-    syncReminders(settings, next).catch(() => undefined);
+    void syncReminders(settings, next);
   }
 
   function updateSettings(next: ReminderSettings) {
     setSettings(next);
     AsyncStorage.setItem(settingsKey, JSON.stringify(next)).catch(() => undefined);
     syncReminders(next, lang).then((result) => {
+      if (result === 'superseded') return;
       if (result === 'denied') {
         setReminderStatus(t.settingsDeniedNote);
+      } else if (result === 'error') {
+        setReminderStatus(t.settingsErrorNote);
       } else if (result === 'ok') {
         setReminderStatus(next.morningEnabled || next.middayEnabled || next.eveningEnabled ? t.settingsScheduledNote : t.settingsStoppedNote);
       } else {
         setReminderStatus(null);
       }
-    }).catch(() => undefined);
+    });
   }
 
   function resetProgress() {
-    storedDailyLog.current = {};
-    setDailyLog({});
-    AsyncStorage.removeItem(dailyLogKey).catch(() => undefined);
-    saveReadingProgress({ ...storedReadingProgress.current, moments: {} });
+    const { log, progress } = clearWeekProgress(storedDailyLog.current, storedReadingProgress.current, getTovaDay());
+    storedDailyLog.current = log;
+    setDailyLog(log);
+    AsyncStorage.setItem(dailyLogKey, JSON.stringify(log)).catch(() => undefined);
+    saveReadingProgress(progress);
   }
 
   function openMoment(kind: MomentKind, instant = false) {
     if (transitioning.current && !instant) return;
     const now = new Date();
     setClock(now);
-    setMomentDate(now);
+    setMomentDate(getTovaDay(now));
     goTo(kind, instant);
   }
 
@@ -423,7 +444,7 @@ function Opening() {
     const trimmed = text.trim();
     if (!trimmed && source?.type !== 'bible') return;
     const now = new Date();
-    const dateKey = getDateKey(now);
+    const dateKey = getTovaDayKey(now);
     const id = `${now.getTime()}-${Math.random().toString(36).slice(2)}`;
     const entry: JournalEntry = { id, dateKey, text: trimmed, source };
     if (source?.type === 'mood') setClock(now);
@@ -634,7 +655,7 @@ function Opening() {
                 <Text style={[styles.homeDescription, compact && styles.homeDescriptionCompact]}>
                   {todayEntry?.[currentPeriod] ? t.homeDoneSub : t.homeIdleSub}
                 </Text>
-                <WeekLights log={dailyLog} lang={lang} />
+                <WeekLights log={dailyLog} lang={lang} today={getTovaDay(clock)} />
                 <MoodEntry lang={lang} onPress={() => goTo('mood')} />
               </View>
             )}
@@ -771,7 +792,7 @@ function Opening() {
                   lang={lang}
                   settings={settings}
                   statusNote={reminderStatus}
-                  completedToday={completedToday}
+                  currentMomentCompleted={currentMomentCompleted}
                   section={settingsSection}
                   onSectionChange={setSettingsSection}
                   onChange={updateSettings}
@@ -875,7 +896,7 @@ function LangSwitcher({ lang, onChange, both = false }: { lang: Lang; onChange: 
       <Pressable
         onPress={() => onChange(lang === 'en' ? 'ro' : 'en')}
         accessibilityRole="button"
-        accessibilityLabel="Switch language"
+        accessibilityLabel={strings[lang].switchLanguageA11y}
         hitSlop={8}
         style={({ pressed }) => [styles.langSingle, pressed && styles.pressed]}
       >
@@ -1099,7 +1120,7 @@ const styles = StyleSheet.create({
   panelBodySide: { alignItems: 'flex-start', gap: 4 },
   panelSideAlign: { textAlign: 'left' },
   panelReference: {
-    color: '#9c7844',
+    color: '#80602f',
     fontFamily: fonts.semibold,
     fontSize: 11.5,
     letterSpacing: 1.3,

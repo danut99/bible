@@ -1,5 +1,6 @@
 package expo.modules.tovaandroid
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -20,12 +21,20 @@ class DailyVerseWidget : AppWidgetProvider() {
 
   override fun onReceive(context: Context, intent: Intent) {
     super.onReceive(context, intent)
-    if (intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED) {
+    if (intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED ||
+      intent.action == ACTION_REFRESH) {
       refresh(context)
     }
   }
 
+  override fun onDisabled(context: Context) {
+    context.getSystemService(AlarmManager::class.java)?.cancel(refreshIntent(context))
+    super.onDisabled(context)
+  }
+
   companion object {
+    private const val ACTION_REFRESH = "expo.modules.tovaandroid.REFRESH_VERSE_WIDGET"
+
     fun refresh(context: Context) {
       val manager = AppWidgetManager.getInstance(context) ?: return
       val ids = manager.getAppWidgetIds(ComponentName(context, DailyVerseWidget::class.java))
@@ -42,13 +51,37 @@ class DailyVerseWidget : AppWidgetProvider() {
         setTextViewText(R.id.tova_widget_title, strings.getText(R.string.tova_widget_title))
         setTextViewText(R.id.tova_widget_verse, verse?.first ?: strings.getText(R.string.tova_widget_open))
         setTextViewText(R.id.tova_widget_reference, verse?.second.orEmpty())
-        context.tovaIntent("moment/morning")?.let { intent ->
+        context.tovaIntent("moment/current")?.let { intent ->
           val open = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
           setOnClickPendingIntent(R.id.tova_widget_root, open)
         }
       }
       manager.updateAppWidget(ids, views)
+      scheduleNextRefresh(context)
     }
+
+    // The verse changes at midnight and the scenery at 05:00, 12:00 and 18:00.
+    // An inexact alarm is enough because the widget only needs to be right when the screen turns on.
+    private fun scheduleNextRefresh(context: Context) {
+      val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+      val next = Calendar.getInstance().apply {
+        val nextHour = listOf(5, 12, 18).firstOrNull { it > get(Calendar.HOUR_OF_DAY) }
+        if (nextHour == null) add(Calendar.DAY_OF_MONTH, 1)
+        set(Calendar.HOUR_OF_DAY, nextHour ?: 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+      }
+      alarms.set(AlarmManager.RTC, next.timeInMillis, refreshIntent(context))
+    }
+
+    private fun refreshIntent(context: Context): PendingIntent =
+      PendingIntent.getBroadcast(
+        context,
+        0,
+        Intent(context, DailyVerseWidget::class.java).setAction(ACTION_REFRESH),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+      )
 
     private fun todaysVerse(context: Context): Pair<String, String>? {
       val prefs = context.tovaPreferences()

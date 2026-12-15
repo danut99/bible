@@ -25,7 +25,6 @@ import android.widget.ImageView
 
 class QuietShieldService : Service() {
   private val handler = Handler(Looper.getMainLooper())
-  private val prefs by lazy { tovaPreferences() }
   private val power by lazy { checkNotNull(getSystemService(PowerManager::class.java)) }
   private val keyguard by lazy { checkNotNull(getSystemService(KeyguardManager::class.java)) }
   private val usage by lazy { checkNotNull(getSystemService(UsageStatsManager::class.java)) }
@@ -44,7 +43,7 @@ class QuietShieldService : Service() {
       }
 
       val now = System.currentTimeMillis()
-      val finished = prefs.getString("completedDay", "") == todayKey()
+      val finished = currentMomentCompleted()
       val canMonitor = !finished && power.isInteractive && !keyguard.isKeyguardLocked
       if (canMonitor) {
         try {
@@ -85,7 +84,7 @@ class QuietShieldService : Service() {
     running = true
     handler.removeCallbacks(checkApps)
     handler.post(checkApps)
-    return START_NOT_STICKY
+    return START_STICKY
   }
 
   override fun onDestroy() {
