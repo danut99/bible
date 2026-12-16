@@ -36,6 +36,10 @@ android {
   namespace 'expo.modules.tovaandroid'
 }
 
+dependencies {
+  implementation 'com.facebook.react:react-android'
+}
+
 def artworkRoot = rootProject.file('../assets/onboarding')
 def artworkNames = ['home-morning.webp', 'home-day.webp', 'home-night.webp', 'shepherd-home-v1.webp']
 
