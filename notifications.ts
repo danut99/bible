@@ -1,7 +1,8 @@
-import * as Notifications from 'expo-notifications';
+import type { NotificationResponse } from 'expo-notifications';
 import { Platform } from 'react-native';
 import { momentKinds, type MomentKind } from './daily';
 import { strings, type Lang } from './i18n';
+import { nativeNotifications } from './notificationModule';
 
 export type ReminderSettings = {
   morningEnabled: boolean;
@@ -39,11 +40,12 @@ const reminderText = {
 const reminderChannelId = 'tova-reminders';
 
 export function listenToMomentReminders(onOpen: (kind: MomentKind) => void) {
-  if (Platform.OS === 'web') return;
+  const notifications = nativeNotifications;
+  if (!notifications) return;
   let lastHandled: string | undefined;
 
-  function handleResponse(response: Notifications.NotificationResponse | null) {
-    if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+  const handleResponse = (response: NotificationResponse | null) => {
+    if (!response || response.actionIdentifier !== notifications.DEFAULT_ACTION_IDENTIFIER) return;
     const { request, date } = response.notification;
     const { data, title, body } = request.content;
     const kind = momentKinds.find(value => value === data?.momentKind) ?? momentKinds.find(value => {
@@ -55,16 +57,16 @@ export function listenToMomentReminders(onOpen: (kind: MomentKind) => void) {
     if (!kind || key === lastHandled) return;
     lastHandled = key;
     onOpen(kind);
-    Notifications.clearLastNotificationResponse();
-  }
+    notifications.clearLastNotificationResponse();
+  };
 
-  const subscription = Notifications.addNotificationResponseReceivedListener(handleResponse);
-  handleResponse(Notifications.getLastNotificationResponse());
+  const subscription = notifications.addNotificationResponseReceivedListener(handleResponse);
+  handleResponse(notifications.getLastNotificationResponse());
   return () => subscription.remove();
 }
 
-if (Platform.OS !== 'web') {
-  Notifications.setNotificationHandler({
+if (nativeNotifications) {
+  nativeNotifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldShowBanner: true,
       shouldShowList: true,
@@ -89,18 +91,22 @@ export function syncReminders(settings: ReminderSettings, lang: Lang = 'ro'): Pr
 }
 
 async function applyReminders(settings: ReminderSettings, lang: Lang): Promise<ReminderSyncResult> {
-  if (Platform.OS === 'web') return 'web';
+  if (!nativeNotifications) return 'web';
   try {
-    return await scheduleReminders(settings, lang);
+    return await scheduleReminders(nativeNotifications, settings, lang);
   } catch (error) {
     console.error('Could not schedule Tova reminders', error);
     return 'error';
   }
 }
 
-async function scheduleReminders(settings: ReminderSettings, lang: Lang): Promise<ReminderSyncResult> {
+async function scheduleReminders(
+  notifications: NonNullable<typeof nativeNotifications>,
+  settings: ReminderSettings,
+  lang: Lang,
+): Promise<ReminderSyncResult> {
   const t = strings[lang];
-  await Notifications.cancelAllScheduledNotificationsAsync();
+  await notifications.cancelAllScheduledNotificationsAsync();
 
   if (!settings.morningEnabled && !settings.middayEnabled && !settings.eveningEnabled) {
     return 'ok';
@@ -108,16 +114,16 @@ async function scheduleReminders(settings: ReminderSettings, lang: Lang): Promis
 
   const channelId = Platform.OS === 'android' ? reminderChannelId : undefined;
   if (channelId) {
-    await Notifications.setNotificationChannelAsync(channelId, {
+    await notifications.setNotificationChannelAsync(channelId, {
       name: t.reminderChannelName,
-      importance: Notifications.AndroidImportance.DEFAULT,
+      importance: notifications.AndroidImportance.DEFAULT,
     });
   }
 
-  const current = await Notifications.getPermissionsAsync();
+  const current = await notifications.getPermissionsAsync();
   let status = current.status;
   if (status !== 'granted') {
-    const requested = await Notifications.requestPermissionsAsync();
+    const requested = await notifications.requestPermissionsAsync();
     status = requested.status;
   }
   if (status !== 'granted') return 'denied';
@@ -125,14 +131,14 @@ async function scheduleReminders(settings: ReminderSettings, lang: Lang): Promis
   for (const kind of momentKinds) {
     if (!settings[`${kind}Enabled`]) continue;
     const [titleKey, bodyKey] = reminderText[kind];
-    await Notifications.scheduleNotificationAsync({
+    await notifications.scheduleNotificationAsync({
       content: {
         title: t[titleKey],
         body: t[bodyKey],
         data: { momentKind: kind },
       },
       trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DAILY,
+        type: notifications.SchedulableTriggerInputTypes.DAILY,
         hour: settings[`${kind}Hour`],
         minute: settings[`${kind}Minute`],
         channelId,

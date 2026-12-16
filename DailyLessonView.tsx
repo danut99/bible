@@ -17,7 +17,7 @@ export function DailyLessonCard({ lang, lesson, onOpen }: {
   const item = getChildFeed(lang).find(story => story.id === lesson.storyId);
   if (!item || !lessonQuizzes[item.id]) return null;
   return (
-    <ParentsStoryTile label={t.lesson} title={item.title} action={lesson.answer === null ? t.startLesson : t.lesson}
+    <ParentsStoryTile kind="daily" label={t.dailyStory} title={item.title} action={lesson.answer === null ? t.startLesson : t.dailyStory}
       status={lesson.answer === null ? undefined : t.lessonDone} onPress={onOpen} />
   );
 }

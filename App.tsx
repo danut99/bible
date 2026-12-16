@@ -24,7 +24,7 @@ import { defaultSettings, listenToMomentReminders, syncReminders, type ReminderS
 import { defaultPreferences, preferencesKey, readPreferences, type Preferences } from './preferences';
 import { clearWeekProgress, emptyReadingProgress, readReadingProgress, type DiscoverPosition, type MomentProgress, type MomentStage, type ReadingProgress } from './readingProgress';
 import { SettingsView, type SettingsSection } from './SettingsView';
-import { ParentsBackdrop, ParentsSettings, previewParentsOnWeb, type ParentsSection } from './ParentsSettings';
+import { ParentsBackdrop, ParentsSettings, previewParentsOnWeb } from './ParentsSettings';
 import { parentsLabels } from './ParentsLabels';
 import { ParentsChildCards, ParentsReading } from './ParentsChild';
 import { DailyLessonCard, DailyLessonView } from './DailyLessonView';
@@ -657,10 +657,20 @@ function Opening() {
     );
   }
   const spoken = step === 'meeting' ? t.greetingSpoken : null;
+  const appSettings = {
+    settings,
+    statusNote: reminderStatus,
+    currentMomentCompleted,
+    onChange: updateSettings,
+    onReplayStory: canOpenStep('meeting', parentsState, childHasFeed) ? () => goTo('meeting') : undefined,
+    onResetProgress: resetProgress,
+    bellEnabled: preferences.bell,
+    onBellChange: (bell: boolean) => updatePreferences({ bell }),
+  };
 
   return (
     <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-      <StatusBar style="light" />
+      <StatusBar style={isParentsScreen ? 'dark' : 'light'} />
       {bibleRequest && !tovaLimited && (
         <BibleReader key={`${lang}-${bibleRequest.editionLang}-${bibleRequest.reference}-${bibleRequest.openInContext}`}
           lang={lang} {...bibleRequest} reduceMotion={reduceMotion} onClose={() => setBibleRequest(null)}
@@ -673,10 +683,10 @@ function Opening() {
       {profileOpen && !showShieldIntro && (
         <ProfileMenu lang={lang} top={headerTop} compact={compactWidth} hasNewBadges={badges.unseen.length > 0}
           onClose={() => setProfileOpen(false)}
-          onBadges={childMode || isParentsScreen ? undefined : () => goTo('badges', true)}
-          onSettings={childMode || isParentsScreen ? undefined : () => goTo('settings', true)}
-          parentsActionLabel={isParentsScreen ? t.parentsCloseSettings : t.parentsLabel}
-          onParents={showParents ? () => goTo(isParentsScreen ? 'home' : 'parents', true) : undefined} />
+          onBadges={childMode ? undefined : () => goTo('badges', true)}
+          onSettings={childMode ? undefined : () => goTo('settings', true)}
+          parentsActionLabel={t.parentsLabel}
+          onParents={showParents ? () => goTo('parents', true) : undefined} />
       )}
       {showShieldIntro && (
         <QuietShieldIntro
@@ -707,11 +717,16 @@ function Opening() {
           />
         </Animated.View>
       )}
-      {ready && parents.ready && step !== 'scroll' && (
+      {ready && parents.ready && isParentsScreen && (
+        <ParentsSettings lang={lang} state={parentsState} save={parents.save} setMode={parents.setMode}
+          refresh={parents.refresh} updateProgress={parents.updateProgress} period={currentPeriod}
+          winter={preferences.winterDecor} appSettings={appSettings} onClose={() => goTo('home', true)} />
+      )}
+      {ready && parents.ready && step !== 'scroll' && !isParentsScreen && (
         <ScrollView ref={scroll} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <Animated.View style={[styles.frame, isDetailScreen && styles.frameTop, { minHeight: artworkHeight, opacity }]}>
-            <View style={[styles.sceneBackground, ((isDetailScreen && !isParentsScreen) || isFamilyHome) && { bottom: undefined, height: artworkHeight }]}>
-              {isParentsScreen || isFamilyHome ? (
+            <View style={[styles.sceneBackground, (isDetailScreen || isFamilyHome) && { bottom: undefined, height: artworkHeight }]}>
+              {isFamilyHome ? (
                 <ParentsBackdrop period={currentPeriod} winter={preferences.winterDecor} />
               ) : (
                 <ShepherdScene scene={scene} period={currentPeriod} winter={preferences.winterDecor}
@@ -721,17 +736,12 @@ function Opening() {
             </View>
             <View style={[styles.header, compactWidth && styles.headerCompact, { top: headerTop }]} pointerEvents="box-none">
               <View style={styles.headerRow} pointerEvents="box-none">
-                <TovaBrand compact={compactWidth} subtitle={isParentsScreen || isFamilyHome ? t.parentsWordmark : undefined} />
+                <TovaBrand compact={compactWidth} subtitle={isFamilyHome ? t.parentsWordmark : undefined} />
                 {step === 'meeting' && (
                   <LangSwitcher lang={lang} onChange={changeLang} both />
                 )}
-                {(step === 'home' || isParentsScreen) && (
+                {step === 'home' && (
                   <View style={[styles.headerActions, compactWidth && styles.headerActionsCompact]}>
-                    {__DEV__ && isParentsScreen && width >= 380 && (
-                      <Pressable onPress={cyclePeriod} accessibilityRole="button" accessibilityLabel={t.changePeriodA11y} hitSlop={8} style={({ pressed }) => [styles.headerBack, styles.parentsPeriodButton, pressed && styles.pressed]}>
-                        <Text style={styles.headerBackText}>{periodShortLabel}</Text>
-                      </Pressable>
-                    )}
                     <Pressable accessibilityRole="switch" accessibilityLabel={t.winterDecor}
                       accessibilityState={{ checked: preferences.winterDecor }}
                       aria-checked={preferences.winterDecor} hitSlop={8}
@@ -749,7 +759,7 @@ function Opening() {
                       </Text>
                     </Pressable>
                     <LangSwitcher lang={lang} onChange={changeLang} style={styles.headerToggle} />
-                    {step === 'home' && !childMode && <Pressable onPress={() => goTo('saved')} accessibilityRole="button" accessibilityLabel={t.favoritesLabel} hitSlop={8} style={({ pressed }) => [styles.headerHeart, pressed && styles.pressed]}>
+                    {!childMode && <Pressable onPress={() => goTo('saved')} accessibilityRole="button" accessibilityLabel={t.favoritesLabel} hitSlop={8} style={({ pressed }) => [styles.headerHeart, pressed && styles.pressed]}>
                       <Svg width={15} height={15} viewBox="0 0 24 24">
                         <Path
                           d="M 12 20.4 C 12 20.4 4 14.9 4 9.2 C 4 6.4 6.2 4.3 8.8 4.3 C 10.4 4.3 11.4 5.1 12 6.2 C 12.6 5.1 13.6 4.3 15.2 4.3 C 17.8 4.3 20 6.4 20 9.2 C 20 14.9 12 20.4 12 20.4 Z"
@@ -772,7 +782,7 @@ function Opening() {
                     </Pressable>
                   </View>
                 )}
-                {(momentKind || (isDetailScreen && !isParentsScreen)) && (
+                {(momentKind || isDetailScreen) && (
                   <Pressable onPress={() => goTo('home')} accessibilityRole="button" accessibilityLabel={t.backHome} hitSlop={10} style={({ pressed }) => [styles.headerBack, pressed && styles.pressed]}>
                     <Text style={styles.headerBackText}>{t.close}</Text>
                   </Pressable>
@@ -814,19 +824,7 @@ function Opening() {
               </View>
             )}
 
-            {isParentsScreen ? (
-              <ParentsSettings lang={lang} state={parentsState} save={parents.save} setMode={parents.setMode} refresh={parents.refresh}
-                updateProgress={parents.updateProgress}
-                onDisable={() => goTo('home', true)}
-                style={[styles.parentsDock, styles.chapter, compactWidth && styles.chapterCompact, { bottom: dockBottom, maxHeight: '79%' }]}
-                renderHome={actions => (
-                  <>
-                    {renderHomeIntro(false)}
-                    <ParentsHomeActions lang={lang} compact={compact} compactWidth={compactWidth} bottom={dockBottom}
-                      enabled={childMode} state={parentsState} {...actions} />
-                  </>
-                )} />
-            ) : <View style={[styles.chapter, compactWidth && styles.chapterCompact,
+            <View style={[styles.chapter, compactWidth && styles.chapterCompact,
               isDetailScreen && { paddingTop: Math.max(76, top + 70) },
               step === 'home' && hasChildCards && { paddingTop: Math.max(top + (tovaLimited ? 190 : 320), artworkHeight - 360) },
               { paddingBottom: dockBottom },
@@ -960,22 +958,9 @@ function Opening() {
               {step === 'badges' && <BadgeCollection lang={lang} ids={visibleBadgeIds} earned={badges.earned} unseen={badges.unseen} onSeen={badges.markSeen} />}
 
               {step === 'settings' && (
-                <SettingsView
-                  lang={lang}
-                  settings={settings}
-                  statusNote={reminderStatus}
-                  currentMomentCompleted={currentMomentCompleted}
-                  section={settingsSection}
-                  onSectionChange={setSettingsSection}
-                  onChange={updateSettings}
-                  onReplayStory={() => goTo('meeting')}
-                  onResetProgress={resetProgress}
-                  bellEnabled={preferences.bell}
-                  onBellChange={bell => updatePreferences({ bell })}
-                  onBack={() => goTo('home')}
-                />
+                <SettingsView {...appSettings} lang={lang} section={settingsSection} onSectionChange={setSettingsSection} />
               )}
-            </View>}
+            </View>
           </Animated.View>
         </ScrollView>
       )}
@@ -1160,70 +1145,6 @@ function HomeTile({ label, description, a11yLabel, icon, compact, onPress }: {
   );
 }
 
-function ParentsHomeActions({ lang, compact, compactWidth, bottom, enabled, state, openSection, toggleMode, busy, message }: {
-  lang: Lang;
-  compact: boolean;
-  compactWidth: boolean;
-  bottom: number;
-  enabled: boolean;
-  state: ParentsChildState;
-  openSection: (section: ParentsSection) => void;
-  toggleMode: () => void;
-  busy: boolean;
-  message: string;
-}) {
-  const t = parentsLabels[lang];
-  const weekPlanned = state.config.lessonPlan?.length === 7;
-  return (
-    <View style={[styles.parentsDock, styles.chapter, compactWidth && styles.chapterCompact, styles.homeActions, { bottom }]}>
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityLabel={strings[lang].parentsMode}
-        accessibilityState={{ checked: enabled, disabled: busy }}
-        aria-checked={enabled}
-        disabled={busy}
-        onPress={toggleMode}
-        style={({ pressed }) => [styles.discoverButton, compact && styles.discoverButtonCompact, pressed && styles.pressed]}
-      >
-        <View style={styles.parentsModeCopy}>
-          <Text style={styles.discoverTitle}>{strings[lang].parentsMode}</Text>
-          <Text style={styles.discoverSub}>{enabled ? t.modeDescriptionOn : t.modeDescriptionOff}</Text>
-        </View>
-        <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="#ebc278" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <Rect x="3" y="3" width="18" height="18" rx="4" />
-          {enabled && <Path d="m7.5 12 3 3 6-6" />}
-        </Svg>
-      </Pressable>
-      {!!message && <Text accessibilityLiveRegion="polite" style={styles.homeDescription}>{message}</Text>}
-      <HomeTile label={t.time} description={t.timeHomeDescription} compact={compact} onPress={() => openSection('time')} icon={(
-        <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ebc278" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <Circle cx="12" cy="12" r="9" />
-          <Path d="M12 7.5v5H16" />
-        </Svg>
-      )} />
-      <HomeTile label={t.lesson} description={weekPlanned
-        ? t.lessonHomeDescription
-        : t.lessonAuto} compact={compact} onPress={() => openSection('explore')} icon={(
-        <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ebc278" strokeWidth="1.8" strokeLinejoin="round">
-          <Path d="M3 5.5c4-1 6.5 0 9 2.5 2.5-2.5 5-3.5 9-2.5v13c-4-1-6.5 0-9 2.5-2.5-2.5-5-3.5-9-2.5zm9 2.5v13" />
-        </Svg>
-      )} />
-      <HomeTile label={t.together} description={t.togetherHomeDescription} compact={compact} onPress={() => openSection('together')} icon={(
-        <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ebc278" strokeWidth="1.8" strokeLinecap="round">
-          <Circle cx="8" cy="8" r="3" />
-          <Circle cx="17" cy="10" r="2.5" />
-          <Path d="M2.5 19v-1a4 4 0 0 1 4-4H10a4 4 0 0 1 4 4v1m2-4h1.5a4 4 0 0 1 4 4" />
-        </Svg>
-      )} />
-      {parentsAndroid && (
-        <Pressable accessibilityRole="button" onPress={() => openSection('access')} hitSlop={6}>
-          <Text style={styles.homeLink}>{t.access}</Text>
-        </Pressable>
-      )}
-    </View>
-  );
-}
-
 function LanternMark({ size }: { size: number }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
@@ -1345,7 +1266,6 @@ const styles = StyleSheet.create({
   headerHeart: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, backgroundColor: '#10191466' },
   headerBack: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, backgroundColor: '#10191466' },
   headerBackText: { color: '#f3e5c5', fontFamily: fonts.medium, fontSize: 14 },
-  parentsPeriodButton: { paddingHorizontal: 6 },
   winterButtonActive: { backgroundColor: '#e5edf7' },
   winterButtonText: { fontSize: 12 },
   winterButtonTextActive: { color: '#263b50' },
@@ -1440,7 +1360,6 @@ const styles = StyleSheet.create({
   homeDescriptionCompact: { fontSize: 14.5, lineHeight: 20 },
   homeActions: { alignItems: 'center', gap: 3, paddingVertical: 5 },
   familyHomeActions: { gap: 9 },
-  parentsDock: { position: 'absolute', left: 0, right: 0 },
   homeLinks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 16 },
   homeButtonText: { color: '#4b3215', fontFamily: fonts.semibold, fontSize: 17, textAlign: 'center',
     paddingLeft: 56, paddingRight: 20, paddingVertical: 17 },
@@ -1461,7 +1380,6 @@ const styles = StyleSheet.create({
   },
   discoverButtonCompact: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 17, marginBottom: 1 },
   discoverLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  parentsModeCopy: { flex: 1, gap: 0 },
   discoverTitle: { color: '#fff8e7', fontFamily: fonts.semibold, fontSize: 15, lineHeight: 18 },
   discoverSub: { color: '#e8d7b7c8', fontFamily: fonts.regular, fontSize: 11, lineHeight: 14 },
   discoverArrow: { color: '#ebc278', fontFamily: fonts.semibold, fontSize: 22, lineHeight: 24 },

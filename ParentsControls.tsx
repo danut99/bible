@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 import { detailStyles } from './detailStyles';
 import { strings, type Lang } from './i18n';
 import { lessonQuizzes } from './lessonQuizzes';
@@ -46,11 +48,12 @@ function useOperation(error: string) {
   return { busy, message, setMessage, perform };
 }
 
-export function ParentInput({ label, ...props }: TextInputProps & { label: string }) {
+export function ParentInput({ label, multiline, style, ...props }: TextInputProps & { label: string }) {
   return (
     <View style={parentsStyles.field}>
-      <Text style={parentsStyles.body}>{label}</Text>
-      <TextInput accessibilityLabel={label} placeholderTextColor="#7f674e" {...props} style={parentsStyles.input} />
+      <Text style={parentsStyles.fieldLabel}>{label}</Text>
+      <TextInput accessibilityLabel={label} placeholderTextColor="#68695e" multiline={multiline} {...props}
+        style={[parentsStyles.input, multiline && parentsStyles.multiline, style]} />
     </View>
   );
 }
@@ -80,29 +83,57 @@ export function Choice({ label, checked, onPress, radio = false, disabled = fals
 
 function Disclosure({ label, expanded, onPress }: { label: string; expanded: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={label}
-      onPress={onPress} style={parentsStyles.disclosure}>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} accessibilityLabel={label}
+      onPress={onPress} style={({ pressed }) => [parentsStyles.disclosure, pressed && parentsStyles.checked]}>
       <Text style={parentsStyles.choiceLabel}>{label}</Text>
-      <Text importantForAccessibility="no" style={parentsStyles.choiceMarker}>{expanded ? '−' : '+'}</Text>
+      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#45604c" strokeWidth="2"
+        strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+        <Path d={expanded ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
+      </Svg>
     </Pressable>
   );
 }
 
+function ParentTabs<T extends string>({ tabs, value, onChange }: {
+  tabs: { value: T; label: string }[]; value: T; onChange: (value: T) => void;
+}) {
+  return (
+    <View accessibilityRole="tablist" style={parentsStyles.tabBar}>
+      {tabs.map(tab => (
+        <Pressable key={tab.value} accessibilityRole="tab" accessibilityState={{ selected: tab.value === value }}
+          onPress={() => onChange(tab.value)} style={[parentsStyles.tab, tab.value === value && parentsStyles.tabActive]}>
+          <Text style={parentsStyles.tabLabel}>{tab.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function ParentToggle({ label, checked, onChange, disabled }: {
+  label: string; checked: boolean; onChange: (value: boolean) => void; disabled?: boolean;
+}) {
+  return (
+    <View style={parentsStyles.toggle}>
+      <Text style={parentsStyles.choiceLabel}>{label}</Text>
+      <Switch accessibilityLabel={label} value={checked} onValueChange={onChange} disabled={disabled}
+        trackColor={{ false: '#b7bfb4', true: '#3e6e53' }} thumbColor="#fffdf7" ios_backgroundColor="#b7bfb4" />
+    </View>
+  );
+}
+
 export function ExploreSettings(props: EditorProps) {
-  const [catalog, setCatalog] = useState(false);
-  const [editingLesson, setEditingLesson] = useState(false);
+  const [page, setPage] = useState<'lesson' | 'catalog'>('lesson');
   const t = parentsLabels[props.lang];
   const bibleReading = props.state.config.bibleReading === true;
   const readingOption = useOperation(t.error);
   return (
     <>
-      <LessonSettings {...props} onEditingChange={setEditingLesson} />
-      {!editingLesson && <View style={detailStyles.divider} />}
-      {!editingLesson && <Disclosure label={t.explore} expanded={catalog} onPress={() => setCatalog(value => !value)} />}
-      {!editingLesson && catalog && (
+      <ParentTabs value={page} onChange={setPage}
+        tabs={[{ value: 'lesson', label: t.dailyStory }, { value: 'catalog', label: t.allowedContent }]} />
+      {page === 'lesson' ? <LessonSettings {...props} /> : (
         <>
-          <Choice label={t.allowBibleReading} checked={bibleReading} disabled={readingOption.busy}
-            onPress={() => void readingOption.perform(() => props.save({ bibleReading: !bibleReading }))} />
+          <ParentToggle label={t.allowBibleReading} checked={bibleReading} disabled={readingOption.busy}
+            onChange={value => void readingOption.perform(() => props.save({ bibleReading: value }))} />
           <Feedback message={readingOption.message} />
           <ContentSettings {...props} />
         </>
@@ -111,24 +142,24 @@ export function ExploreSettings(props: EditorProps) {
   );
 }
 
-function LessonSettings({ lang, state, save, onEditingChange }: EditorProps & { onEditingChange: (editing: boolean) => void }) {
+function LessonSettings({ lang, state, save }: EditorProps) {
   const t = parentsLabels[lang];
   const lesson = getLessonToday(state.config);
   const options = getLessonOptions(state.config, lang).map(story => ({ id: story.id, title: story.title || story.reference }));
-  const customSaved = state.config.lessonPlan?.length === 7;
-  const [custom, setCustom] = useState(customSaved);
+  const savedPlan = state.config.lessonPlan;
+  const customSaved = savedPlan?.length === 7;
+  const [custom, setCustom] = useState(false);
   const [editing, setEditing] = useState(false);
   const [activeDay, setActiveDay] = useState(new Date().getDay());
-  const [plan, setPlan] = useState<(string | null)[]>(() => {
-    if (state.config.lessonPlan?.length === 7) return state.config.lessonPlan;
-    return [0, 1, 2, 3, 4, 5, 6].map(day => {
-      const date = dateForWeekday(day);
-      return getDefaultLessonId(state.config, date);
-    });
-  });
+  const [plan, setPlan] = useState<(string | null)[]>([]);
   const op = useOperation(t.error);
 
-  useEffect(() => onEditingChange(editing), [editing, onEditingChange]);
+  function editPlan() {
+    setCustom(customSaved);
+    setPlan(customSaved ? savedPlan :
+      [0, 1, 2, 3, 4, 5, 6].map(day => getDefaultLessonId(state.config, dateForWeekday(day))));
+    setEditing(true);
+  }
 
   function submit() {
     if (custom && plan.some(storyId => !storyId || !options.some(option => option.id === storyId))) return;
@@ -142,10 +173,10 @@ function LessonSettings({ lang, state, save, onEditingChange }: EditorProps & { 
     <>
       {!editing ? (
         <>
-          <Text style={parentsStyles.body}>{customSaved ? t.lessonPrompt : t.lessonAuto}</Text>
+          <Text style={parentsStyles.body}>{customSaved ? t.lessonCustomSaved : t.lessonAuto}</Text>
           {lesson && (
             <View style={parentsStyles.highlightCard}>
-              <Text style={parentsStyles.eyebrow}>{t.lessonAutoToday}</Text>
+              <Text style={parentsStyles.eyebrow}>{t.today}</Text>
               <Text style={parentsStyles.subtitle}>{options.find(option => option.id === lesson.storyId)?.title}</Text>
               <Text style={parentsStyles.body}>{lesson.answer === null ? t.lessonReady : t.lessonDone}</Text>
             </View>
@@ -157,8 +188,7 @@ function LessonSettings({ lang, state, save, onEditingChange }: EditorProps & { 
               <Text style={parentsStyles.body}>{lesson.answer}</Text>
             </View>
           )}
-          <Text style={parentsStyles.body}>{t.lessonPlanHelp}</Text>
-          {!!options.length && <PlushButton label={customSaved ? t.replaceLesson : t.setLesson} tone="moss" onPress={() => setEditing(true)} />}
+          {!!options.length && <PlushButton label={customSaved ? t.replaceLesson : t.setLesson} tone="moss" onPress={editPlan} />}
         </>
       ) : (
         <>
@@ -183,11 +213,12 @@ function LessonSettings({ lang, state, save, onEditingChange }: EditorProps & { 
                     ))}
                   </View>
                   <Text style={parentsStyles.eyebrow}>{t.days[activeDay]}</Text>
-                  <StoryCarousel label={t.chooseStory} items={options} value={plan[activeDay] ?? ''}
+                  <LessonStoryPicker key={activeDay} lang={lang} day={activeDay} items={options} value={plan[activeDay] ?? ''}
                     onChange={storyId => setPlan(current => current.map((id, index) => index === activeDay ? storyId : id))} />
                 </>
               ) : <Text style={parentsStyles.body}>{t.lessonPlanHelp}</Text>}
               <PlushButton label={t.save} disabled={op.busy} onPress={submit} />
+              <PlushButton label={t.cancel} tone="moss" disabled={op.busy} onPress={() => setEditing(false)} />
             </>
           ) : <Text style={parentsStyles.body}>{t.noLessonOptions}</Text>}
         </>
@@ -203,6 +234,110 @@ function dateForWeekday(day: number) {
   date.setHours(12, 0, 0, 0);
   return date;
 }
+
+const storiesPerPage = 4;
+
+function LessonStoryPicker({ lang, day, value, items, onChange }: {
+  lang: Lang; day: number; value: string; items: { id: string; title: string }[]; onChange: (id: string) => void;
+}) {
+  const t = parentsLabels[lang];
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const matches = findCatalogMatches(items, query);
+  const pageCount = Math.max(1, Math.ceil(matches.length / storiesPerPage));
+  const currentPage = Math.min(page, pageCount - 1);
+  const firstStory = currentPage * storiesPerPage;
+  const selectedIndex = items.findIndex(item => item.id === value);
+
+  function close() {
+    Keyboard.dismiss();
+    setOpen(false);
+  }
+
+  return (
+    <>
+      <Disclosure label={items[selectedIndex]?.title ?? t.chooseStory} expanded={open} onPress={() => {
+        setQuery('');
+        setPage(Math.floor(Math.max(0, selectedIndex) / storiesPerPage));
+        setOpen(true);
+      }} />
+      {open && (
+        <Modal transparent animationType="slide" onRequestClose={close}>
+          <KeyboardAvoidingView style={storyPickerStyles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <Pressable accessible={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPress={close} />
+            <SafeAreaView edges={['bottom', 'left', 'right']} accessibilityViewIsModal aria-modal style={storyPickerStyles.sheet}>
+              <View style={storyPickerStyles.header}>
+                <View style={storyPickerStyles.heading}>
+                  <Text style={parentsStyles.eyebrow}>{t.days[day]}</Text>
+                  <Text accessibilityRole="header" style={parentsStyles.title}>{t.chooseStory}</Text>
+                </View>
+                <StoryPickerButton icon="close" label={t.closeStoryPicker} onPress={close} />
+              </View>
+              <ParentInput label={t.searchStories} autoCorrect={false} returnKeyType="search" value={query} onChangeText={text => {
+                setQuery(text);
+                setPage(0);
+              }} />
+              <ScrollView key={currentPage} style={storyPickerStyles.results} contentContainerStyle={storyPickerStyles.resultList}
+                keyboardShouldPersistTaps="handled" bounces={false}>
+                {matches.slice(firstStory, firstStory + storiesPerPage).map(item => (
+                  <Choice key={item.id} label={item.title} checked={value === item.id} radio
+                    onPress={() => { onChange(item.id); close(); }} />
+                ))}
+                {!matches.length && <Text accessibilityLiveRegion="polite" style={parentsStyles.body}>{t.noneFound}</Text>}
+              </ScrollView>
+              {pageCount > 1 && (
+                <View style={storyPickerStyles.pagination}>
+                  <StoryPickerButton icon="previous" label={t.previousStoryPage} disabled={currentPage === 0}
+                    onPress={() => setPage(currentPage - 1)} />
+                  <Text accessibilityLiveRegion="polite" style={parentsStyles.fieldLabel}>
+                    {t.storyPage.replace('{page}', String(currentPage + 1)).replace('{total}', String(pageCount))}
+                  </Text>
+                  <StoryPickerButton icon="next" label={t.nextStoryPage} disabled={currentPage === pageCount - 1}
+                    onPress={() => setPage(currentPage + 1)} />
+                </View>
+              )}
+            </SafeAreaView>
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+const storyPickerIcons = {
+  close: 'm6 6 12 12M6 18 18 6',
+  previous: 'm15 6-6 6 6 6',
+  next: 'm9 6 6 6-6 6',
+};
+
+function StoryPickerButton({ icon, label, onPress, disabled }: {
+  icon: keyof typeof storyPickerIcons; label: string; onPress: () => void; disabled?: boolean;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [storyPickerStyles.button, pressed && parentsStyles.checked, disabled && parentsStyles.disabled]}>
+      <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="#315444" strokeWidth="2"
+        strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+        <Path d={storyPickerIcons[icon]} />
+      </Svg>
+    </Pressable>
+  );
+}
+
+const storyPickerStyles = StyleSheet.create({
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', backgroundColor: '#14291fb3' },
+  sheet: {
+    width: '100%', maxWidth: 540, maxHeight: '90%', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 16,
+    gap: 12, borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: '#fffdf7',
+  },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heading: { flex: 1, gap: 2 },
+  button: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: '#eef2e8' },
+  results: { flexGrow: 0 },
+  resultList: { gap: 7 },
+  pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+});
 
 function ContentSettings({ lang, state, save }: EditorProps) {
   const t = parentsLabels[lang];
@@ -278,8 +413,8 @@ function CatalogPicker({ lang, label, value, items, onChange }: {
   const visible = findCatalogMatches(items, query);
   return (
     <>
-      <PlushButton tone="moss" label={items.find(item => item.id === value)?.title ?? label}
-        onPress={() => setExpanded(current => !current)} />
+      <Disclosure label={items.find(item => item.id === value)?.title ?? label}
+        expanded={expanded} onPress={() => setExpanded(current => !current)} />
       {expanded && (
         <>
           <ParentInput label={t.search} value={query} onChangeText={setQuery} />
@@ -291,37 +426,6 @@ function CatalogPicker({ lang, label, value, items, onChange }: {
         </>
       )}
     </>
-  );
-}
-
-function StoryCarousel({ label, items, value, onChange }: {
-  label: string; value: string; items: { id: string; title: string }[]; onChange: (id: string) => void;
-}) {
-  if (!items.length) return null;
-  const selected = Math.max(0, items.findIndex(item => item.id === value));
-  const item = items[selected];
-
-  function move(direction: -1 | 1) {
-    const next = (selected + direction + items.length) % items.length;
-    onChange(items[next].id);
-  }
-
-  return (
-    <View style={parentsStyles.storyPicker}>
-      <Pressable accessibilityRole="button" accessibilityLabel={label + ': previous'} onPress={() => move(-1)}
-        style={parentsStyles.storyArrow}>
-        <Text style={parentsStyles.storyArrowText}>‹</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => onChange(item.id)}
-        style={parentsStyles.storyPickerCopy}>
-        <Text style={parentsStyles.storyPickerTitle}>{item.title}</Text>
-        <Text style={parentsStyles.storyPickerCount}>{selected + 1} / {items.length}</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={label + ': next'} onPress={() => move(1)}
-        style={parentsStyles.storyArrow}>
-        <Text style={parentsStyles.storyArrowText}>›</Text>
-      </Pressable>
-    </View>
   );
 }
 
@@ -349,7 +453,7 @@ export function FamilySettings({ lang, state, save }: EditorProps) {
 
   function remove() {
     if (config.external?.task.kind === 'family') {
-      op.setMessage(lang === 'ro' ? 'Schimbă mai întâi sarcina de deblocare în „Când și cât”.' : 'First change the unlock task under “When and for how long”.');
+      op.setMessage(lang === 'ro' ? 'Schimbă mai întâi sarcina de deblocare la „Timp și program”.' : 'First change the unlock task under “Time & schedule”.');
       return;
     }
     void op.perform(async () => {
@@ -368,13 +472,13 @@ export function FamilySettings({ lang, state, save }: EditorProps) {
             <Text style={parentsStyles.eyebrow}>{t.familyTitle}</Text>
             <Text style={parentsStyles.body}>{t.familyIntro}</Text>
           </View>
-          <StoryCarousel label={t.chooseStory} value={storyId} items={stories} onChange={id => {
+          <CatalogPicker lang={lang} label={t.chooseStory} value={storyId} items={stories} onChange={id => {
             setStory(id);
             if (!question.trim()) setQuestion(t.questionHint);
           }} />
           {storyId && <ParentInput label={t.question} value={question} onChangeText={setQuestion} multiline maxLength={500} />}
           <PlushButton label={t.familyAction} disabled={!valid || op.busy || samePlan} onPress={() => submit()} />
-          {savedPlan && <Disclosure label={t.removeReading} expanded={false} onPress={remove} />}
+          {savedPlan && <PlushButton label={t.removeReading} tone="moss" disabled={op.busy} onPress={remove} />}
         </>
       ) : (
         <>
@@ -448,11 +552,8 @@ export function TimeSettings({ lang, state, save, token, page, onPage, externalS
   const t = parentsLabels[lang];
   return (
     <>
-      <View style={parentsStyles.choices}>
-        <Choice label={t.tovaTime} checked={page === 'tova'} radio onPress={() => onPage('tova')} />
-        <Choice label={t.external} checked={page === 'external'} radio onPress={() => onPage('external')} />
-      </View>
-      <View style={detailStyles.divider} />
+      <ParentTabs value={page} onChange={onPage}
+        tabs={[{ value: 'tova', label: t.tovaTime }, { value: 'external', label: t.external }]} />
       {page === 'tova'
         ? <TovaTime lang={lang} state={state} save={save} />
         : token && parentsAndroid
@@ -467,7 +568,6 @@ function TovaTime({ lang, state, save }: EditorProps) {
   const t = parentsLabels[lang];
   const { config } = state;
   const [useSchedule, setUseSchedule] = useState(!!config.tova.schedule);
-  const [details, setDetails] = useState(!!config.tova.schedule);
   const [useLimit, setUseLimit] = useState(config.tova.minutes !== null);
   const [schedule, setSchedule] = useState(() => scheduleDraft(config.tova.schedule ?? allDaySchedule));
   const [limit, setLimit] = useState(String(config.tova.minutes ?? initialDailyMinutes));
@@ -489,19 +589,10 @@ function TovaTime({ lang, state, save }: EditorProps) {
         <Text style={parentsStyles.eyebrow}>{t.timeTitle}</Text>
         <Text style={parentsStyles.body}>{t.timeIntro}</Text>
       </View>
-      <View style={parentsStyles.choices}>
-        <Choice radio label={t.noDailyLimit} checked={!useLimit} onPress={() => setUseLimit(false)} />
-        <Choice radio label={t.useBudget} checked={useLimit} onPress={() => setUseLimit(true)} />
-      </View>
+      <ParentToggle label={t.useBudget} checked={useLimit} onChange={setUseLimit} />
       {useLimit && <ParentInput label={t.minutes} keyboardType="number-pad" value={limit} onChangeText={setLimit} maxLength={4} />}
-      <Disclosure label={useSchedule ? `${t.schedule} · ${t.useSchedule}` : t.schedule}
-        expanded={details} onPress={() => setDetails(value => !value)} />
-      {details && (
-        <>
-          <Choice label={t.useSchedule} checked={useSchedule} onPress={() => setUseSchedule(value => !value)} />
-          {useSchedule && <ScheduleFields lang={lang} draft={schedule} onChange={setSchedule} />}
-        </>
-      )}
+      <ParentToggle label={t.schedule} checked={useSchedule} onChange={setUseSchedule} />
+      {useSchedule && <ScheduleFields lang={lang} draft={schedule} onChange={setSchedule} />}
       <Text style={parentsStyles.body}>{t.tovaHelp}</Text>
       <Feedback message={op.message} />
       <PlushButton label={t.save} disabled={op.busy} onPress={submit} />
@@ -584,9 +675,9 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
   return (
     <>
       {loadError && <PlushButton label={t.retry} tone="moss" onPress={() => setRetry(value => value + 1)} />}
-      <Choice label={t.enableRule} checked={enabled} onPress={() => {
-        setEnabled(!enabled);
-        onSetup(!enabled);
+      <ParentToggle label={t.enableRule} checked={enabled} onChange={value => {
+        setEnabled(value);
+        onSetup(value);
       }} />
       {enabled && needsPermissions && (
         <>
@@ -700,41 +791,51 @@ function UsageReport({ report, lang }: { report: ParentsUsage; lang: Lang }) {
 }
 
 export const parentsStyles = StyleSheet.create({
-  title: { color: '#fff7e3', fontFamily: fonts.semibold, fontSize: 24 },
-  subtitle: { color: '#fff7e3', fontFamily: fonts.semibold, fontSize: 17 },
-  body: { color: '#e8deca', fontFamily: fonts.medium, fontSize: 14.5, lineHeight: 19 },
-  eyebrow: { color: '#e3b967', fontFamily: fonts.semibold, fontSize: 11.5, letterSpacing: 0.8, textTransform: 'uppercase' },
-  reading: { color: '#fff7e3', fontFamily: fonts.regular, fontSize: 19, lineHeight: 28 },
-  field: { gap: 4 },
+  title: { color: '#253c30', fontFamily: fonts.semibold, fontSize: 24, lineHeight: 28 },
+  subtitle: { color: '#293f32', fontFamily: fonts.semibold, fontSize: 18, lineHeight: 23 },
+  body: { color: '#46564a', fontFamily: fonts.medium, fontSize: 15, lineHeight: 20 },
+  eyebrow: { color: '#4c664d', fontFamily: fonts.semibold, fontSize: 13, lineHeight: 17 },
+  reading: { color: '#293f32', fontFamily: fonts.regular, fontSize: 19, lineHeight: 28 },
+  field: { gap: 5 },
+  fieldLabel: { color: '#293f32', fontFamily: fonts.semibold, fontSize: 15, lineHeight: 19 },
   input: {
-    minHeight: 44, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 14,
-    borderWidth: 1, borderColor: '#e3b96742', backgroundColor: '#fffaf0', color: '#36291c', fontSize: 16,
+    minHeight: 48, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 13,
+    borderWidth: 1, borderColor: '#cdd5c8', backgroundColor: '#fffdf7', color: '#293f32', fontSize: 16,
   },
+  multiline: { minHeight: 86, textAlignVertical: 'top' },
   timeField: { flexGrow: 1, flexBasis: 110 },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  segmented: { flexDirection: 'row', gap: 6, flexWrap: 'nowrap' },
-  disclosure: { minHeight: 44, paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'space-between' },
-  choice: { minHeight: 42, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 9, paddingVertical: 7, backgroundColor: '#ffffff0e', borderRadius: 14, borderWidth: 1, borderColor: '#ffffff12' },
-  checked: { backgroundColor: '#6f86643d', borderColor: '#b8c8a85c' },
-  disabled: { opacity: 0.6 },
-  choiceMarker: { color: '#e3b967', fontFamily: fonts.semibold, fontSize: 17 },
-  choiceLabel: { color: '#fff7e3', fontFamily: fonts.medium, fontSize: 15, flexShrink: 1 },
-  report: { gap: 4, padding: 10, backgroundColor: '#ffffff0c', borderRadius: 14 },
-  highlightCard: { gap: 5, padding: 13, borderRadius: 18, backgroundColor: '#ffffff0b', borderWidth: 1, borderColor: '#e3b96726' },
-  dayTabs: { flexDirection: 'row', justifyContent: 'space-between', gap: 5 },
-  dayTab: { flex: 1, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff0d', borderWidth: 1, borderColor: '#ffffff10' },
-  dayTabActive: { backgroundColor: '#718463', borderColor: '#e7d69c55' },
-  dayTabText: { color: '#e8deca', fontFamily: fonts.semibold, fontSize: 14 },
-  dayTabTextActive: { color: '#fffaf0' },
-  storyPicker: {
-    minHeight: 88, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10,
-    borderRadius: 19, backgroundColor: '#ffffff0b', borderWidth: 1, borderColor: '#e3b96724', overflow: 'hidden',
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  segmented: { gap: 8 },
+  disclosure: {
+    minHeight: 48, paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', gap: 10,
+    alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#f3f4ed', borderColor: '#dde3d8', borderWidth: 1, borderRadius: 13,
   },
-  storyPickerCopy: { flex: 1, alignItems: 'center', gap: 2 },
-  storyPickerTitle: { color: '#fff7e3', fontFamily: fonts.semibold, fontSize: 17, lineHeight: 21, textAlign: 'center' },
-  storyPickerCount: { color: '#d8c8a9', fontFamily: fonts.medium, fontSize: 12 },
-  storyArrow: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: '#e3b967' },
-  storyArrowText: { color: '#263421', fontFamily: fonts.semibold, fontSize: 25, lineHeight: 29 },
+  choice: {
+    minHeight: 46, flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11,
+    paddingVertical: 8, backgroundColor: '#f3f4ed', borderRadius: 13, borderWidth: 1, borderColor: '#dde3d8',
+  },
+  checked: { backgroundColor: '#e5efe1', borderColor: '#a5bba0' },
+  disabled: { opacity: 0.6 },
+  choiceMarker: { color: '#3e6e53', fontFamily: fonts.semibold, fontSize: 18 },
+  choiceLabel: { color: '#293f32', fontFamily: fonts.medium, fontSize: 16, lineHeight: 20, flexShrink: 1 },
+  toggle: {
+    minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+    paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#f3f4ed', borderRadius: 13,
+  },
+  tabBar: { flexDirection: 'row', gap: 4, backgroundColor: '#eaeee5', padding: 4, borderRadius: 15 },
+  tab: {
+    flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 6, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: 'transparent',
+  },
+  tabActive: { backgroundColor: '#fffdf7', borderColor: '#cdd9c8' },
+  tabLabel: { color: '#293f32', fontFamily: fonts.semibold, fontSize: 15, lineHeight: 19, textAlign: 'center' },
+  report: { gap: 4, padding: 12, backgroundColor: '#f2f4ec', borderRadius: 14 },
+  highlightCard: { gap: 5, padding: 13, borderRadius: 16, backgroundColor: '#eef3e9', borderWidth: 1, borderColor: '#e1e9db' },
+  dayTabs: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
+  dayTab: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f3f4ed' },
+  dayTabActive: { backgroundColor: '#3e6e53' },
+  dayTabText: { color: '#3f5447', fontFamily: fonts.semibold, fontSize: 14 },
+  dayTabTextActive: { color: '#fffaf0' },
   quizTrail: { flexDirection: 'row', gap: 7, alignItems: 'center', marginBottom: 4 },
   quizTrailStep: { flex: 1, height: 7, borderRadius: 4, backgroundColor: '#dfcfb5' },
   quizTrailStepActive: { backgroundColor: '#8ba078' },

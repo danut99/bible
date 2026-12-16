@@ -49,41 +49,52 @@ export function ParentsChildCards({ lang, state, onTask, onFamily }: {
           )}
         </View>
       )}
-      {family && <ParentsStoryTile label={t.family} title={storyTitle || undefined} action={t.openFamily}
+      {family && <ParentsStoryTile kind="family" label={t.family} title={storyTitle || undefined} action={t.openFamily}
         status={readingDone ? t.familyDone : undefined} onPress={onFamily} />}
     </>
   );
 }
 
-export function ParentsStoryTile({ label, title, action, status, onPress }: {
-  label: string; title?: string; action: string; status?: string; onPress: () => void;
+export function ParentsStoryTile({ kind, label, title, action, status, onPress }: {
+  kind: 'daily' | 'family'; label: string; title?: string; action: string; status?: string; onPress: () => void;
 }) {
+  const family = kind === 'family';
+  const palette = storyTileColors[kind];
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={title ? `${action} · ${title}` : action}
       accessibilityHint={status}
       onPress={onPress}
-      style={({ pressed }) => [styles.readingTile, pressed && styles.readingTilePressed]}
+      style={({ pressed }) => [styles.readingTile, { borderColor: palette.border, backgroundColor: pressed ? palette.pressed : palette.surface }]}
     >
-      <View style={styles.readingIcon} pointerEvents="none">
-        <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke="#674921" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-          <Path d="M12 6.5C9.6 4.7 6.9 4.2 3.5 5.2v13c3.4-1 6.1-.5 8.5 1.3 2.4-1.8 5.1-2.3 8.5-1.3v-13c-3.4-1-6.1-.5-8.5 1.3Zm0 0v13m-5.8-11 2.7.7m-2.7 2.8 2.7.7m6.2-3.5 2.7-.7m-2.7 4.2 2.7-.7" />
+      <View style={[styles.readingIcon, { backgroundColor: palette.icon }, family && styles.familyIcon]} pointerEvents="none">
+        <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke={palette.accent} strokeWidth="1.7"
+          strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+          <Path d={family
+            ? 'M9 10.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.5 1a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM3 20v-1.6A4.4 4.4 0 0 1 7.4 14h3.2a4.4 4.4 0 0 1 4.4 4.4V20m2-5.8a3.8 3.8 0 0 1 4 3.8v2'
+            : 'M12 6.5C9.6 4.7 6.9 4.2 3.5 5.2v13c3.4-1 6.1-.5 8.5 1.3 2.4-1.8 5.1-2.3 8.5-1.3v-13c-3.4-1-6.1-.5-8.5 1.3Zm0 0v13m-5.8-11 2.7.7m-2.7 2.8 2.7.7m6.2-3.5 2.7-.7m-2.7 4.2 2.7-.7'} />
         </Svg>
       </View>
       <View style={styles.readingCopy}>
-        <Text style={styles.readingLabel}>{label}</Text>
-        {title && <Text style={styles.readingTitle}>{title}</Text>}
+        <Text style={[styles.readingLabel, { color: palette.accent }]}>{label}</Text>
+        {title && <Text style={[styles.readingTitle, { color: palette.title }]}>{title}</Text>}
         {status && <Text style={styles.readingStatus}>{status}</Text>}
       </View>
-      <View style={styles.readingArrow} pointerEvents="none">
-        <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="#5d411d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <View style={[styles.readingArrow, { backgroundColor: palette.arrow }]} pointerEvents="none">
+        <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke={palette.accent} strokeWidth="2"
+          strokeLinecap="round" strokeLinejoin="round" accessible={false}>
           <Path d="m9 6 6 6-6 6" />
         </Svg>
       </View>
     </Pressable>
   );
 }
+
+const storyTileColors = {
+  daily: { surface: '#fcf2d9', border: '#fff8e4', pressed: '#f5e4bd', icon: '#f2dfb6', arrow: '#ebc278', accent: '#674921', title: '#35291d' },
+  family: { surface: '#e5efdf', border: '#f3faee', pressed: '#d8e8d0', icon: '#d0e3c9', arrow: '#bfd7b5', accent: '#36543b', title: '#263e2b' },
+};
 
 const styles = StyleSheet.create({
   readingTile: {
@@ -96,17 +107,15 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: '#fff8e4',
-    backgroundColor: '#fcf2d9',
     boxShadow: '0px 6px 16px #0a141040',
   },
-  readingTilePressed: { backgroundColor: '#f5e4bd' },
-  readingIcon: { width: 43, height: 43, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f2dfb6' },
+  readingIcon: { width: 43, height: 43, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  familyIcon: { borderRadius: 22 },
   readingCopy: { flex: 1, gap: 1 },
-  readingLabel: { color: '#76572f', fontFamily: fonts.medium, fontSize: 13, lineHeight: 17 },
-  readingTitle: { color: '#35291d', fontFamily: fonts.semibold, fontSize: 21, lineHeight: 25 },
+  readingLabel: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 17 },
+  readingTitle: { fontFamily: fonts.semibold, fontSize: 21, lineHeight: 25 },
   readingStatus: { color: '#496043', fontFamily: fonts.medium, fontSize: 12, lineHeight: 16 },
-  readingArrow: { width: 33, height: 33, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ebc278' },
+  readingArrow: { width: 33, height: 33, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
 });
 
 export function ParentsReading({ lang, storyId, question, onReadBible, onFinish }: {

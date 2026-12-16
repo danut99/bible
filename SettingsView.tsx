@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { strings, type Lang } from './i18n';
 import { formatHour, type ReminderSettings } from './notifications';
-import { fonts, PlushButton } from './Plush';
+import { fonts } from './Plush';
 import { detailStyles } from './detailStyles';
 import { QuietShieldSettings } from './QuietShieldSettings';
 import { tovaAndroid } from './tovaAndroid';
@@ -33,7 +33,7 @@ export function SettingsView({
   onResetProgress,
   bellEnabled,
   onBellChange,
-  onBack,
+  embedded = false,
 }: {
   lang: Lang;
   settings: ReminderSettings;
@@ -42,11 +42,11 @@ export function SettingsView({
   section: SettingsSection;
   onSectionChange: (section: SettingsSection) => void;
   onChange: (next: ReminderSettings) => void;
-  onReplayStory: () => void;
+  onReplayStory?: () => void;
   onResetProgress: () => void;
   bellEnabled: boolean;
   onBellChange: (enabled: boolean) => void;
-  onBack: () => void;
+  embedded?: boolean;
 }) {
   const t = strings[lang];
   const [confirmReset, setConfirmReset] = useState(false);
@@ -68,27 +68,28 @@ export function SettingsView({
 
   return (
     <View style={styles.wrap}>
-      <Text accessibilityRole="header" style={styles.heading}>{t.settingsLabel}</Text>
-      <View accessibilityRole="tablist" style={styles.tabs}>
+      {!embedded && <Text accessibilityRole="header" style={styles.heading}>{t.settingsLabel}</Text>}
+      <View accessibilityRole="tablist" style={[styles.tabs, embedded && styles.embeddedTabs]}>
         {sections.map(value => (
           <Pressable
             key={value}
             accessibilityRole="tab"
             accessibilityState={{ selected: section === value }}
             onPress={() => onSectionChange(value)}
-            style={[styles.tab, section === value && styles.tabSelected]}
+            style={[styles.tab, section === value && (embedded ? styles.embeddedTabSelected : styles.tabSelected)]}
           >
-            <Text style={[styles.tabLabel, section === value && styles.tabLabelSelected]}>
+            <Text style={[styles.tabLabel, embedded && styles.embeddedTabLabel, section === value && styles.tabLabelSelected]}>
               {sectionLabels[lang][value]}
             </Text>
           </Pressable>
         ))}
       </View>
 
-      {section === 'reminders' && <View style={styles.card}>
+      {section === 'reminders' && <View style={[styles.card, embedded && styles.embeddedCard]}>
         <View style={styles.row}>
           <Text style={styles.rowTitle}>{t.settingsMorning}</Text>
           <Switch
+            accessibilityLabel={t.settingsMorning}
             value={settings.morningEnabled}
             onValueChange={(value) => onChange({ ...settings, morningEnabled: value })}
             trackColor={{ false: '#dfd2ba', true: '#d6a45c' }}
@@ -118,6 +119,7 @@ export function SettingsView({
         <View style={styles.row}>
           <Text style={styles.rowTitle}>{t.settingsMidday}</Text>
           <Switch
+            accessibilityLabel={t.settingsMidday}
             value={settings.middayEnabled}
             onValueChange={(value) => onChange({ ...settings, middayEnabled: value })}
             trackColor={{ false: '#dfd2ba', true: '#c9974d' }}
@@ -147,6 +149,7 @@ export function SettingsView({
         <View style={styles.row}>
           <Text style={styles.rowTitle}>{t.settingsEvening}</Text>
           <Switch
+            accessibilityLabel={t.settingsEvening}
             value={settings.eveningEnabled}
             onValueChange={(value) => onChange({ ...settings, eveningEnabled: value })}
             trackColor={{ false: '#dfd2ba', true: '#566b51' }}
@@ -180,7 +183,7 @@ export function SettingsView({
 
       {section === 'shield' && <QuietShieldSettings lang={lang} currentMomentCompleted={currentMomentCompleted} />}
 
-      {section === 'general' && <View style={styles.card}>
+      {section === 'general' && <View style={[styles.card, embedded && styles.embeddedCard]}>
         <View style={styles.row}>
           <Text style={[styles.rowTitle, styles.rowTitleFlexible]}>{t.settingsBell}</Text>
           <Switch
@@ -194,12 +197,15 @@ export function SettingsView({
 
         <View style={styles.divider} />
 
-        <Pressable accessibilityRole="button" onPress={onReplayStory} style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}>
-          <Text style={styles.actionRowText}>{t.settingsReplay}</Text>
-          <Text style={styles.actionRowArrow}>›</Text>
-        </Pressable>
-
-        <View style={styles.divider} />
+        {onReplayStory && (
+          <>
+            <Pressable accessibilityRole="button" onPress={onReplayStory} style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}>
+              <Text style={styles.actionRowText}>{t.settingsReplay}</Text>
+              <Text style={styles.actionRowArrow}>›</Text>
+            </Pressable>
+            <View style={styles.divider} />
+          </>
+        )}
 
         {!confirmReset ? (
           <Pressable accessibilityRole="button" onPress={() => setConfirmReset(true)} style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}>
@@ -228,7 +234,7 @@ export function SettingsView({
         )}
       </View>}
 
-      <Text style={styles.footer}>{t.settingsFooter}</Text>
+      {!embedded && <Text style={styles.footer}>{t.settingsFooter}</Text>}
     </View>
   );
 }
@@ -239,6 +245,10 @@ const settingsStyles = StyleSheet.create({
   tabSelected: { backgroundColor: '#fcf2d9' },
   tabLabel: { color: '#f0dfbf', fontFamily: fonts.medium, fontSize: 15, textAlign: 'center' },
   tabLabelSelected: { color: '#32271c', fontFamily: fonts.semibold },
+  embeddedTabs: { backgroundColor: '#eaeee5' },
+  embeddedTabSelected: { backgroundColor: '#fffdf7', borderWidth: 1, borderColor: '#cdd9c8' },
+  embeddedTabLabel: { color: '#293f32' },
+  embeddedCard: { backgroundColor: '#fffdf7', borderColor: '#e7e4d8', boxShadow: 'none' },
   langRow: { flexDirection: 'row', gap: 10 },
   langBtn: {
     flex: 1,
