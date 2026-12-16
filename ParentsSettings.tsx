@@ -229,10 +229,20 @@ export function ParentsSettings({ lang, state, save, setMode, updateProgress, re
   }
 
   const card = (
-    <View style={detailStyles.card}>
-      <Text accessibilityRole="header" style={parentsStyles.title}>
-        {unlocked ? section === 'explore' ? t.lesson : section ? t[section] : t.mode : strings[lang].parentsLabel}
-      </Text>
+    <View style={styles.sheet}>
+      <View style={styles.handle} />
+      <View style={styles.sheetHeader}>
+        <View style={styles.sheetTitleWrap}>
+          <Text style={styles.sheetEyebrow}>{unlocked ? t.parentSpace : strings[lang].parentsLabel}</Text>
+          <Text accessibilityRole="header" style={styles.sheetTitle}>
+            {unlocked ? section === 'explore' ? t.lesson : section ? t[section] : t.mode : strings[lang].parentsLabel}
+          </Text>
+        </View>
+        {section && (
+          <PlushButton label={t.back} tone="moss" disabled={busy}
+            onPress={() => { setSection(null); setAccessAction(null); clearFields(); }} />
+        )}
+      </View>
       {recoveryCode ? (
         <>
           <Text style={parentsStyles.body}>{t.recoveryHelp}</Text>
@@ -282,8 +292,6 @@ export function ParentsSettings({ lang, state, save, setMode, updateProgress, re
                 onPress={() => { setAccessAction(null); clearFields(); }} />}
             </>
           )}
-          {section && <PlushButton label={t.back} tone="moss" disabled={busy}
-            onPress={() => { setSection(null); setAccessAction(null); clearFields(); }} />}
         </>
       ) : (
         <>
@@ -325,4 +333,14 @@ const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
   artwork: { width: '100%', height: '100%' },
   error: { color: '#933927', fontSize: 15 },
+  sheet: {
+    width: '100%', gap: 12, paddingHorizontal: 18, paddingTop: 8, paddingBottom: 18,
+    borderRadius: 28, backgroundColor: '#17231ff2', borderWidth: 1, borderColor: '#fff7dc26',
+    boxShadow: '0px 18px 45px #050b08a8',
+  },
+  handle: { alignSelf: 'center', width: 38, height: 4, borderRadius: 2, backgroundColor: '#e8d7b76b', marginBottom: 2 },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  sheetTitleWrap: { flex: 1, gap: 1 },
+  sheetEyebrow: { color: '#e3b967', fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase' },
+  sheetTitle: { color: '#fff7e3', fontFamily: fonts.semibold, fontSize: 24, lineHeight: 29 },
 });

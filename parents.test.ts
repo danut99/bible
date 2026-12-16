@@ -59,9 +59,22 @@ describe('the daily lesson', () => {
     const lesson = { day: '2026-12-18', storyId: 'p3', answer: null };
     const config = { ...defaultParentsConfig, lesson };
     expect(getLessonToday(config, today)).toEqual(lesson);
-    expect(getLessonToday(config, tomorrow)).toBeNull();
+    expect(getLessonToday(config, tomorrow)).toMatchObject({ day: '2026-12-19', answer: null });
+    expect(getLessonToday(config, tomorrow)?.storyId).not.toBe('');
     expect(configConflict({ ...config, allowed: [] }, today)).toBe('lesson');
     expect(configConflict({ ...config, allowed: [] }, tomorrow)).toBeNull();
+  });
+
+  it('creates an automatic lesson and honors a weekly parent plan', () => {
+    const friday = new Date(2026, 11, 18, 12);
+    const saturday = new Date(2026, 11, 19, 12);
+    expect(getLessonToday(defaultParentsConfig, friday)).toMatchObject({ day: '2026-12-18', answer: null });
+
+    const lessonPlan = [null, 'p2', 'p3', 'p5', 'p6', 'p9', 'p1'];
+    const planned = { ...defaultParentsConfig, lessonPlan };
+    expect(getLessonToday(planned, friday)?.storyId).toBe('p9');
+    expect(getLessonToday(planned, saturday)?.storyId).toBe('p1');
+    expect(configConflict({ ...planned, allowed: [] }, friday)).toBe('lesson');
   });
 });
 

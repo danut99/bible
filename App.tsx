@@ -737,14 +737,14 @@ function Opening() {
                       aria-checked={preferences.winterDecor} hitSlop={8}
                       onPress={toggleWinterDecor}
                       style={({ pressed }) => [
-                        styles.langSingle, styles.headerToggle, preferences.winterDecor && styles.winterButtonActive,
+                        styles.langSingle, styles.headerToggle, styles.winterButton, preferences.winterDecor && styles.winterButtonActive,
                         pressed && styles.pressed,
                       ]}>
-                      <Svg width={14} height={13} viewBox="0 0 24 24" fill="none"
+                      <Svg width={12} height={12} viewBox="0 0 24 24" fill="none"
                         stroke={preferences.winterDecor ? '#263b50' : '#f3e5c5'} strokeWidth={1.8} strokeLinecap="round">
                         <Path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 5l3 2 3-2M9 19l3-2 3 2" />
                       </Svg>
-                      <Text style={[styles.headerBackText, preferences.winterDecor && styles.winterButtonTextActive]}>
+                      <Text style={[styles.headerBackText, styles.winterButtonText, preferences.winterDecor && styles.winterButtonTextActive]}>
                         {t.winter}
                       </Text>
                     </Pressable>
@@ -823,7 +823,7 @@ function Opening() {
                   <>
                     {renderHomeIntro(false)}
                     <ParentsHomeActions lang={lang} compact={compact} compactWidth={compactWidth} bottom={dockBottom}
-                      enabled={childMode} {...actions} />
+                      enabled={childMode} state={parentsState} {...actions} />
                   </>
                 )} />
             ) : <View style={[styles.chapter, compactWidth && styles.chapterCompact,
@@ -1160,18 +1160,20 @@ function HomeTile({ label, description, a11yLabel, icon, compact, onPress }: {
   );
 }
 
-function ParentsHomeActions({ lang, compact, compactWidth, bottom, enabled, openSection, toggleMode, busy, message }: {
+function ParentsHomeActions({ lang, compact, compactWidth, bottom, enabled, state, openSection, toggleMode, busy, message }: {
   lang: Lang;
   compact: boolean;
   compactWidth: boolean;
   bottom: number;
   enabled: boolean;
+  state: ParentsChildState;
   openSection: (section: ParentsSection) => void;
   toggleMode: () => void;
   busy: boolean;
   message: string;
 }) {
   const t = parentsLabels[lang];
+  const weekPlanned = state.config.lessonPlan?.length === 7;
   return (
     <View style={[styles.parentsDock, styles.chapter, compactWidth && styles.chapterCompact, styles.homeActions, { bottom }]}>
       <Pressable
@@ -1183,25 +1185,30 @@ function ParentsHomeActions({ lang, compact, compactWidth, bottom, enabled, open
         onPress={toggleMode}
         style={({ pressed }) => [styles.discoverButton, compact && styles.discoverButtonCompact, pressed && styles.pressed]}
       >
-        <Text style={styles.discoverTitle}>{strings[lang].parentsMode}</Text>
+        <View style={styles.parentsModeCopy}>
+          <Text style={styles.discoverTitle}>{strings[lang].parentsMode}</Text>
+          <Text style={styles.discoverSub}>{enabled ? t.modeDescriptionOn : t.modeDescriptionOff}</Text>
+        </View>
         <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="#ebc278" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <Rect x="3" y="3" width="18" height="18" rx="4" />
           {enabled && <Path d="m7.5 12 3 3 6-6" />}
         </Svg>
       </Pressable>
       {!!message && <Text accessibilityLiveRegion="polite" style={styles.homeDescription}>{message}</Text>}
-      <HomeTile label={t.time} compact={compact} onPress={() => openSection('time')} icon={(
+      <HomeTile label={t.time} description={t.timeHomeDescription} compact={compact} onPress={() => openSection('time')} icon={(
         <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ebc278" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <Circle cx="12" cy="12" r="9" />
           <Path d="M12 7.5v5H16" />
         </Svg>
       )} />
-      <HomeTile label={t.lesson} compact={compact} onPress={() => openSection('explore')} icon={(
+      <HomeTile label={t.lesson} description={weekPlanned
+        ? t.lessonHomeDescription
+        : t.lessonAuto} compact={compact} onPress={() => openSection('explore')} icon={(
         <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ebc278" strokeWidth="1.8" strokeLinejoin="round">
           <Path d="M3 5.5c4-1 6.5 0 9 2.5 2.5-2.5 5-3.5 9-2.5v13c-4-1-6.5 0-9 2.5-2.5-2.5-5-3.5-9-2.5zm9 2.5v13" />
         </Svg>
       )} />
-      <HomeTile label={t.together} compact={compact} onPress={() => openSection('together')} icon={(
+      <HomeTile label={t.together} description={t.togetherHomeDescription} compact={compact} onPress={() => openSection('together')} icon={(
         <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ebc278" strokeWidth="1.8" strokeLinecap="round">
           <Circle cx="8" cy="8" r="3" />
           <Circle cx="17" cy="10" r="2.5" />
@@ -1325,10 +1332,11 @@ const styles = StyleSheet.create({
   brandCompact: { fontSize: 21 },
   brandWithSubtitle: { lineHeight: 25 },
   brandSubtitle: { color: '#fcf2d9', fontFamily: fonts.medium, fontSize: 11, lineHeight: 12 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   headerActionsCompact: { gap: 5 },
   langSingle: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 14, backgroundColor: '#10191466' },
-  headerToggle: { minWidth: 68, paddingHorizontal: 4, justifyContent: 'center' },
+  headerToggle: { minWidth: 58, paddingHorizontal: 4, justifyContent: 'center' },
+  winterButton: { minWidth: 0, gap: 3, paddingHorizontal: 7, paddingVertical: 4 },
   langDual: { flexDirection: 'row', alignItems: 'center', gap: 2, padding: 3, borderRadius: 16, backgroundColor: '#10191478' },
   langDualItem: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 13 },
   langDualItemActive: { backgroundColor: '#fcf6ea' },
@@ -1339,6 +1347,7 @@ const styles = StyleSheet.create({
   headerBackText: { color: '#f3e5c5', fontFamily: fonts.medium, fontSize: 14 },
   parentsPeriodButton: { paddingHorizontal: 6 },
   winterButtonActive: { backgroundColor: '#e5edf7' },
+  winterButtonText: { fontSize: 12 },
   winterButtonTextActive: { color: '#263b50' },
   storyDots: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 4 },
   storyDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#fcf2d945' },
@@ -1443,17 +1452,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderRadius: 22,
+    paddingVertical: 7,
+    borderRadius: 18,
     backgroundColor: '#101914a6',
     borderWidth: 1,
     borderColor: '#fcf2d930',
-    marginBottom: 4,
+    marginBottom: 2,
   },
-  discoverButtonCompact: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 19, marginBottom: 2 },
+  discoverButtonCompact: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 17, marginBottom: 1 },
   discoverLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  discoverTitle: { color: '#fff8e7', fontFamily: fonts.semibold, fontSize: 15.5, lineHeight: 20 },
-  discoverSub: { color: '#e8d7b7c8', fontFamily: fonts.regular, fontSize: 12, lineHeight: 16 },
+  parentsModeCopy: { flex: 1, gap: 0 },
+  discoverTitle: { color: '#fff8e7', fontFamily: fonts.semibold, fontSize: 15, lineHeight: 18 },
+  discoverSub: { color: '#e8d7b7c8', fontFamily: fonts.regular, fontSize: 11, lineHeight: 14 },
   discoverArrow: { color: '#ebc278', fontFamily: fonts.semibold, fontSize: 22, lineHeight: 24 },
   homeLink: { color: '#fff0d2', fontFamily: fonts.medium, fontSize: 14.5, paddingVertical: 6, textAlign: 'center',
     textShadowColor: '#17221dd9', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 5 },

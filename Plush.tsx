@@ -34,13 +34,14 @@ const styles = StyleSheet.create({
   button: { width: '100%' },
   disabled: { opacity: 0.55 },
   buttonBody: {
-    minHeight: 54,
-    borderRadius: 27,
+    minHeight: 46,
+    borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 24,
-    borderBottomWidth: 4,
-    boxShadow: '0px 8px 20px #0a120e45',
+    paddingHorizontal: 18,
+    paddingVertical: 5,
+    borderBottomWidth: 3,
+    boxShadow: '0px 5px 14px #0a120e38',
   },
   honey: {
     backgroundColor: '#ebc278',
@@ -60,6 +61,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
     backgroundColor: '#4c6048',
   },
-  buttonText: { color: '#3b2610', fontFamily: fonts.semibold, fontSize: 17, textAlign: 'center', letterSpacing: 0.2 },
+  buttonText: { color: '#3b2610', fontFamily: fonts.semibold, fontSize: 15.5, textAlign: 'center', letterSpacing: 0.1 },
   buttonTextLight: { color: '#fff8eb' },
 });

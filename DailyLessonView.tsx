@@ -72,6 +72,12 @@ export function DailyLessonView({ lang, lesson, onSubmit, onAdvance, onReadBible
   if (index < 0) {
     return (
       <View style={detailStyles.card}>
+        <View style={parentsStyles.quizTrail}>
+          <View style={[parentsStyles.quizTrailStep, parentsStyles.quizTrailStepActive]} />
+          <View style={parentsStyles.quizTrailStep} />
+          <View style={parentsStyles.quizTrailStep} />
+        </View>
+        <Text style={parentsStyles.eyebrow}>{t.quizJourney}</Text>
         <Text accessibilityRole="header" style={parentsStyles.title}>{item.title}</Text>
         {item.subtitle && <Text style={parentsStyles.subtitle}>{item.subtitle}</Text>}
         <Text style={parentsStyles.reading}>{item.body}</Text>
@@ -103,14 +109,27 @@ export function DailyLessonView({ lang, lesson, onSubmit, onAdvance, onReadBible
 
   return (
     <View style={detailStyles.card}>
-      <Text style={parentsStyles.body}>
+      <View accessibilityLabel={t.questionProgress.replace('{n}', String(index + 1)).replace('{total}', String(quiz.questions.length))}
+        style={parentsStyles.quizTrail}>
+        {quiz.questions.map((_, step) => (
+          <View key={step} style={[
+            parentsStyles.quizTrailStep,
+            step <= index && parentsStyles.quizTrailStepActive,
+            step === index && parentsStyles.quizTrailStepCurrent,
+          ]} />
+        ))}
+      </View>
+      <Text style={parentsStyles.eyebrow}>
         {t.questionProgress.replace('{n}', String(index + 1)).replace('{total}', String(quiz.questions.length))}
       </Text>
       <Text accessibilityRole="header" style={parentsStyles.title}>{prompt}</Text>
       {choices.map((choice, option) => (
         <Choice key={choice} radio label={choice} checked={chosen === option} disabled={solved} onPress={() => setChosen(option)} />
       ))}
-      {chosen !== null && <Text accessibilityLiveRegion="polite" style={parentsStyles.body}>{solved ? t.rightAnswer : t.tryAnswer}</Text>}
+      {chosen !== null && <Text accessibilityLiveRegion="polite"
+        style={[parentsStyles.quizFeedback, solved ? parentsStyles.quizFeedbackRight : parentsStyles.quizFeedbackHint]}>
+        {solved ? t.rightAnswer : t.tryAnswer}
+      </Text>}
       {chosen !== null && !solved && !rereading && <PlushButton label={t.reread} tone="moss" onPress={() => setRereading(true)} />}
       {rereading && !solved && <Text style={parentsStyles.reading}>{item.body}</Text>}
       {solved && <PlushButton label={t.nextQuestion} onPress={advance} />}

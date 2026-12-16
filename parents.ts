@@ -13,6 +13,7 @@ export type ParentsConfig = {
   bibleReading?: boolean;
   family: FamilyReading | null;
   lesson: DailyLesson | null;
+  lessonPlan?: (string | null)[] | null;
   tova: { schedule: Schedule | null; minutes: number | null };
   external: ExternalRule | null;
 };
@@ -30,7 +31,10 @@ export type ParentsChildState = {
 export type ParentsApp = { id: string; label: string };
 export type ParentsUsage = { status: 'ok' | 'permission' | 'unavailable'; days: string[]; apps: { id: string; label: string; totals: (number | null)[] }[] };
 
-export const defaultParentsConfig: ParentsConfig = { allowed: null, family: null, lesson: null, tova: { schedule: null, minutes: null }, external: null };
+export const defaultParentsConfig: ParentsConfig = {
+  allowed: null, family: null, lesson: null, lessonPlan: null,
+  tova: { schedule: null, minutes: null }, external: null,
+};
 export const defaultParentsState: ParentsChildState = {
   config: defaultParentsConfig, protected: false, externalStatus: 'off', externalTaskDone: false, externalRemaining: 0,
   nextReset: 0, tovaStatus: 'allowed', tovaRemaining: null,
@@ -49,15 +53,36 @@ export function getChildFeed(lang: Lang): FeedItem[] {
   });
 }
 
-export function getLessonToday(config: ParentsConfig, date = new Date()) {
-  const { lesson } = config;
-  if (!lesson || lesson.day !== getDateKey(date) || !Object.hasOwn(lessonQuizzes, lesson.storyId) ||
-    !isAllowed(config, feedActivity(lesson.storyId))) return null;
-  return lesson;
-}
-
 export function getLessonOptions(config: ParentsConfig, lang: Lang) {
   return getChildFeed(lang).filter(story => lessonQuizzes[story.id] && isAllowed(config, feedActivity(story.id)));
+}
+
+export function getDefaultLessonId(config: ParentsConfig, date = new Date()) {
+  const options = getLessonOptions(config, 'ro');
+  if (!options.length) return null;
+  const day = getDateKey(date);
+  const value = [...day].reduce((total, character) => (total * 31 + character.charCodeAt(0)) >>> 0, 0);
+  return options[value % options.length].id;
+}
+
+export function getPlannedLessonId(config: ParentsConfig, date = new Date()) {
+  const explicit = config.lesson;
+  if (!config.lessonPlan && explicit?.day === getDateKey(date)) return explicit.storyId;
+  const planned = config.lessonPlan?.[date.getDay()];
+  const storyId = planned ?? getDefaultLessonId(config, date);
+  return storyId && Object.hasOwn(lessonQuizzes, storyId) && isAllowed(config, feedActivity(storyId))
+    ? storyId
+    : null;
+}
+
+export function getLessonToday(config: ParentsConfig, date = new Date()) {
+  const day = getDateKey(date);
+  const storyId = getPlannedLessonId(config, date);
+  if (!storyId) return null;
+  const { lesson } = config;
+  return lesson?.day === day && lesson.storyId === storyId
+    ? lesson
+    : { day, storyId, answer: null };
 }
 
 export function getParentsCatalog(lang: Lang) {
@@ -83,7 +108,11 @@ export function taskLabel(task: ParentsTask, lang: Lang) {
 
 export function configConflict(config: ParentsConfig, today = new Date()): 'family' | 'lesson' | 'task' | null {
   if (config.family && !isAllowed(config, feedActivity(config.family.storyId))) return 'family';
-  if (config.lesson?.day === getDateKey(today) && !isAllowed(config, feedActivity(config.lesson.storyId))) return 'lesson';
+  const selectedLessons = [
+    ...(config.lessonPlan ?? []),
+    ...(config.lesson?.day === getDateKey(today) ? [config.lesson.storyId] : []),
+  ].filter(Boolean);
+  if (selectedLessons.some(storyId => !isAllowed(config, feedActivity(storyId!)))) return 'lesson';
   const task = config.external?.task;
   if (task?.kind === 'family' && !config.family) return 'family';
   if (task?.kind === 'moment' && !taskMoment(config, 'morning')) return 'task';

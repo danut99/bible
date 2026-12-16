@@ -41,7 +41,8 @@ internal object ParentsRules {
 
   private fun copy(record: JSONObject) = JSONObject(record.toString())
   private fun emptyConfig() = JSONObject()
-    .put("allowed", JSONObject.NULL).put("family", JSONObject.NULL).put("lesson", JSONObject.NULL).put("external", JSONObject.NULL)
+    .put("allowed", JSONObject.NULL).put("family", JSONObject.NULL).put("lesson", JSONObject.NULL)
+    .put("lessonPlan", JSONObject.NULL).put("external", JSONObject.NULL)
     .put("tova", JSONObject().put("schedule", JSONObject.NULL).put("minutes", JSONObject.NULL))
   private fun config(record: JSONObject) = record.optJSONObject("config") ?: emptyConfig()
   private fun allows(config: JSONObject, id: String) = config.optJSONArray("allowed")?.strings()?.contains(id) ?: true
@@ -202,7 +203,7 @@ internal object ParentsRules {
     val changes = JSONObject(raw)
     val nextConfig = copy(config(read(context)))
     changes.keys().forEach { key ->
-      require(key in setOf("allowed", "bibleReading", "family", "lesson", "tova", "external"))
+      require(key in setOf("allowed", "bibleReading", "family", "lesson", "lessonPlan", "tova", "external"))
       if (key == "bibleReading") require(changes.get(key) is Boolean)
       nextConfig.put(key, changes.get(key))
     }
@@ -233,6 +234,16 @@ internal object ParentsRules {
     }
     if (task?.getString("kind") == "family") require(family != null)
     val today = parentsDay(System.currentTimeMillis(), TimeZone.getDefault())
+    val lessonPlan = nextConfig.optJSONArray("lessonPlan")
+    if (lessonPlan != null) {
+      require(lessonPlan.length() == 7)
+      (0 until lessonPlan.length()).forEach { index ->
+        if (!lessonPlan.isNull(index)) {
+          val storyId = lessonPlan.getString(index)
+          require(storyId.matches(Regex("[a-z0-9_]{1,24}")) && allows(nextConfig, "feed:$storyId"))
+        }
+      }
+    }
     val lesson = nextConfig.optJSONObject("lesson")
     if (lesson != null && lesson.optString("day") == today) require(allows(nextConfig, "feed:" + lesson.getString("storyId")))
     if (changes.has("lesson") && lesson != null) {
@@ -271,9 +282,18 @@ internal object ParentsRules {
     require(enabled(context, record) && day == parentsDay(System.currentTimeMillis(), TimeZone.getDefault()))
     val next = copy(record)
     val config = config(next)
-    val lesson = checkNotNull(config.optJSONObject("lesson"))
-    require(lesson.getString("day") == day && lesson.getString("storyId") == storyId && allows(config, "feed:$storyId"))
-    if (lesson.isNull("answer")) lesson.put("answer", answer)
+    require(storyId.matches(Regex("[a-z0-9_]{1,24}")) && allows(config, "feed:$storyId"))
+    val lessonPlan = config.optJSONArray("lessonPlan")
+    if (lessonPlan != null) {
+      val weekday = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) - 1
+      require(lessonPlan.isNull(weekday) || lessonPlan.getString(weekday) == storyId)
+    }
+    val lesson = config.optJSONObject("lesson")
+    val current = if (lesson != null && lesson.optString("day") == day && lesson.optString("storyId") == storyId) lesson
+      else JSONObject().put("day", day).put("storyId", storyId).put("answer", JSONObject.NULL).also {
+        config.put("lesson", it)
+      }
+    if (current.isNull("answer")) current.put("answer", answer)
     val rule = config.optJSONObject("external")
     val task = rule?.getJSONObject("task")
     if (task?.optString("kind") == "activity" && task.optString("activityId") == "feed:$storyId") {

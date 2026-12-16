@@ -57,7 +57,7 @@ function Garland({ width, top, reduceMotion }: { width: number; top: number; red
               ))}
             </Defs>
             {bulbs.map(({ x, y, glass, light }, index) => index % 2 === group && (
-              <G key={x} transform={`translate(${x} ${y})`}>
+              <G key={`${x}:${y}`} transform={`translate(${x} ${y})`}>
                 <Circle cy={6} r={13} fill={`url(#${id}lamp${group}${index % bulbColors.length})`} />
                 <Rect x={-2} y={0} width={4} height={4} rx={1} fill="#475849" />
                 <Path d="M-2 3 C-4 5 -4 9 0 10 C4 9 4 5 2 3 Z" fill={glass} stroke={light} strokeWidth={0.75} />
@@ -99,10 +99,10 @@ function SnowLayer({ width, height, flakes, drift, duration, reduceMotion }: {
   }, [duration, fall, reduceMotion]);
 
   const shapes = flakes.map(([x, y, radius]) => radius >= 3
-    ? <G key={x} transform={`translate(${x * width} ${y * height}) scale(${radius})`} opacity={0.76}>
+    ? <G key={`${x}:${y}`} transform={`translate(${x * width} ${y * height}) scale(${radius})`} opacity={0.76}>
         <Path d="M0 -1 V1 M-.87 -.5 L.87 .5 M-.87 .5 L.87 -.5" stroke="#f7f9ff" strokeWidth={0.27} strokeLinecap="round" />
       </G>
-    : <Circle key={x} cx={x * width} cy={y * height} r={radius} fill="#f7f9ff" opacity={radius > 2 ? 0.72 : 0.58} />);
+    : <Circle key={`${x}:${y}`} cx={x * width} cy={y * height} r={radius} fill="#f7f9ff" opacity={radius > 2 ? 0.72 : 0.58} />);
 
   return (
     <Animated.View style={[styles.snowLayer, !reduceMotion && { transform: [
