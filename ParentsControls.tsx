@@ -429,78 +429,6 @@ function CatalogPicker({ lang, label, value, items, onChange }: {
   );
 }
 
-export function FamilySettings({ lang, state, save }: EditorProps) {
-  const t = parentsLabels[lang];
-  const { config } = state;
-  const [storyId, setStory] = useState(config.family?.storyId ?? '');
-  const [question, setQuestion] = useState(config.family?.question ?? '');
-  const [editing, setEditing] = useState(!config.family);
-  const op = useOperation(t.error);
-  const stories = getChildFeed(lang)
-    .filter(item => isAllowed(config, feedActivity(item.id)))
-    .map(item => ({ id: item.id, title: item.title || item.reference }));
-  const savedPlan = config.family;
-  const samePlan = savedPlan?.storyId === storyId && savedPlan.question === question.trim();
-  const valid = stories.some(story => story.id === storyId) && !!question.trim();
-
-  function submit(completed = false) {
-    if (!valid) return;
-    void op.perform(async () => {
-      await save({ family: { storyId, question: question.trim(), completed } });
-      setEditing(false);
-    }, t.saved);
-  }
-
-  function remove() {
-    if (config.external?.task.kind === 'family') {
-      op.setMessage(lang === 'ro' ? 'Schimbă mai întâi sarcina de deblocare la „Timp și program”.' : 'First change the unlock task under “Time & schedule”.');
-      return;
-    }
-    void op.perform(async () => {
-      await save({ family: null });
-      setStory('');
-      setQuestion('');
-      setEditing(true);
-    }, t.saved);
-  }
-
-  return (
-    <>
-      {editing || !savedPlan ? (
-        <>
-          <View style={parentsStyles.highlightCard}>
-            <Text style={parentsStyles.eyebrow}>{t.familyTitle}</Text>
-            <Text style={parentsStyles.body}>{t.familyIntro}</Text>
-          </View>
-          <CatalogPicker lang={lang} label={t.chooseStory} value={storyId} items={stories} onChange={id => {
-            setStory(id);
-            if (!question.trim()) setQuestion(t.questionHint);
-          }} />
-          {storyId && <ParentInput label={t.question} value={question} onChangeText={setQuestion} multiline maxLength={500} />}
-          <PlushButton label={t.familyAction} disabled={!valid || op.busy || samePlan} onPress={() => submit()} />
-          {savedPlan && <PlushButton label={t.removeReading} tone="moss" disabled={op.busy} onPress={remove} />}
-        </>
-      ) : (
-        <>
-          <View style={parentsStyles.highlightCard}>
-            <Text style={parentsStyles.eyebrow}>{t.familyReady}</Text>
-            <Text style={parentsStyles.subtitle}>{stories.find(story => story.id === savedPlan.storyId)?.title}</Text>
-            <Text style={parentsStyles.body}>{savedPlan.question}</Text>
-          </View>
-          {savedPlan.completed ? <Text style={parentsStyles.body}>{t.familyDone}</Text>
-            : <PlushButton label={t.confirmFamily} disabled={op.busy} onPress={() => submit(true)} />}
-          <PlushButton label={t.editReading} tone="moss" disabled={op.busy} onPress={() => {
-            setStory(savedPlan.storyId);
-            setQuestion(savedPlan.question);
-            setEditing(true);
-          }} />
-        </>
-      )}
-      <Feedback message={op.message} />
-    </>
-  );
-}
-
 type ScheduleDraft = { days: number[]; start: string; end: string };
 
 function scheduleDraft(schedule: Schedule): ScheduleDraft {
@@ -611,7 +539,9 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
   const [selected, setSelected] = useState(config.external?.packages ?? []);
   const [schedule, setSchedule] = useState(() => scheduleDraft(config.external?.schedule ?? allDaySchedule));
   const [limit, setLimit] = useState(String(config.external?.minutes ?? initialDailyMinutes));
-  const [task, setTask] = useState<ParentsTask>(config.external?.task ?? { kind: 'moment' });
+  const [task, setTask] = useState<ParentsTask>(
+    config.external?.task.kind === 'family' ? { kind: 'moment' } : config.external?.task ?? { kind: 'moment' }
+  );
   const [apps, setApps] = useState<{ id: string; label: string }[]>([]);
   const [permissions, setPermissions] = useState<{ usageAccess: boolean; overlayAccess: boolean } | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -647,10 +577,6 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
       if (!selected.length || (task.kind === 'manual' && !task.title?.trim()) ||
         (task.kind === 'activity' && !activities.some(item => item.id === task.activityId))) {
         op.setMessage(t.externalInvalid);
-        return;
-      }
-      if (task.kind === 'family' && !config.family) {
-        op.setMessage(t.chooseFamilyFirst);
         return;
       }
       external = { packages: selected, schedule: window, minutes, task: { ...task, title: task.title?.trim() } };
@@ -715,14 +641,13 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
               <Text accessibilityRole="header" style={parentsStyles.subtitle}>{t.schedule}</Text>
               <ScheduleFields lang={lang} draft={schedule} onChange={setSchedule} />
               <Text accessibilityRole="header" style={parentsStyles.subtitle}>{t.task}</Text>
-              {(['moment', 'activity', 'manual', 'family'] as const).map(kind => (
+              {(['moment', 'activity', 'manual'] as const).map(kind => (
                 <Choice key={kind} label={t[kind]} checked={task.kind === kind} radio onPress={() => setTask({ kind })} />
               ))}
               {task.kind === 'activity' && <CatalogPicker lang={lang} label={t.chooseActivity} value={task.activityId ?? ''}
                 items={activities} onChange={activityId => setTask({ kind: 'activity', activityId })} />}
               {task.kind === 'manual' && <ParentInput label={t.taskTitle} value={task.title ?? ''} maxLength={120}
                 onChangeText={title => setTask({ kind: 'manual', title })} />}
-              {task.kind === 'family' && !config.family && <Text style={parentsStyles.body}>{t.chooseFamilyFirst}</Text>}
             </>
           )}
         </>
@@ -736,8 +661,8 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
           <Text style={parentsStyles.body}>{externalStatusLabel(state.externalStatus, lang)}</Text>
           {state.externalStatus === 'allowed' &&
             <Text style={parentsStyles.body}>{t.externalRemaining} · {Math.ceil(state.externalRemaining / 60_000)}</Text>}
-          {!state.externalTaskDone && (config.external.task.kind === 'manual' || config.external.task.kind === 'family') && (
-            <PlushButton label={config.external.task.kind === 'family' ? t.confirmFamily : t.confirm}
+          {!state.externalTaskDone && config.external.task.kind === 'manual' && (
+            <PlushButton label={t.confirm}
               disabled={op.busy} onPress={() => void op.perform(() => updateProgress('confirm'), t.saved)} />
           )}
           <Disclosure label={t.ruleControls} expanded={manage} onPress={() => setManage(value => !value)} />

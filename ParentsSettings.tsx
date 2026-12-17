@@ -1,11 +1,11 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import type { MomentKind } from './daily';
 import { strings, type Lang } from './i18n';
-import { ExploreSettings, FamilySettings, ParentInput, parentsStyles, TimeSettings } from './ParentsControls';
+import { ExploreSettings, ParentInput, parentsStyles, TimeSettings } from './ParentsControls';
 import { parentsLabels } from './ParentsLabels';
 import type { ParentsChildState, ParentsConfig } from './parents';
 import { fonts, PlushButton } from './Plush';
@@ -25,7 +25,7 @@ const parentsWinterArtwork = {
 };
 export const previewParentsOnWeb = __DEV__ && Platform.OS === 'web';
 
-type ParentsSection = 'time' | 'explore' | 'together' | 'app' | 'access';
+type ParentsSection = 'time' | 'explore' | 'app' | 'access';
 type Gate = 'loading' | 'error' | 'create' | 'unlock' | 'recover';
 type AccessResult = {
   result: 'accepted' | 'incorrect' | 'wait' | 'missing' | 'alreadyConfigured';
@@ -34,10 +34,13 @@ type AccessResult = {
 };
 
 export function ParentsBackdrop({ period, winter }: { period: MomentKind; winter: boolean }) {
+  const { width, height } = useWindowDimensions();
+  const portrait = width / height < 0.8;
   const artwork = winter ? parentsWinterArtwork : parentsArtwork;
   return (
     <View pointerEvents="none" style={styles.backdrop}>
-      <Image source={artwork[period]} resizeMode="cover" accessible={false} style={styles.artwork} />
+      <Image source={artwork[period]} resizeMode={portrait ? 'stretch' : 'cover'} accessible={false}
+        style={styles.artwork} />
       <LinearGradient
         colors={['#111a1575', '#111a1500', winter ? '#111a1559' : '#111a1500', sceneInk]}
         locations={[0, 0.18, 0.6, 1]}
@@ -314,8 +317,6 @@ export function ParentsSettings({ lang, state, save, setMode, updateProgress, re
             <View style={styles.rows}>
               <SettingsRow icon="time" title={t.time} description={t.timeHomeDescription} onPress={() => setSection('time')} />
               <SettingsRow icon="explore" title={t.explore} description={t.lessonHomeDescription} onPress={() => setSection('explore')} />
-              <SettingsRow icon="together" title={t.together}
-                description={state.config.family ? t.familyReady : t.togetherHomeDescription} onPress={() => setSection('together')} />
               <SettingsRow icon="app" title={t.app} description={t.appHomeDescription} onPress={() => setSection('app')} />
               {api && <SettingsRow icon="access" title={t.access} description={t.accessHomeDescription} onPress={() => setSection('access')} />}
             </View>
@@ -338,7 +339,6 @@ export function ParentsSettings({ lang, state, save, setMode, updateProgress, re
               </View>
             )}
             {section === 'explore' && <View style={styles.panel}><ExploreSettings {...editor} /></View>}
-            {section === 'together' && <View style={styles.panel}><FamilySettings {...editor} /></View>}
             {section === 'app' && (
               <SettingsView {...appSettings} lang={lang} section={appSection} onSectionChange={setAppSection} embedded />
             )}
@@ -473,7 +473,6 @@ const icons = {
   mode: 'M12 3 4.5 6v5.5c0 4.1 3.2 7.7 7.5 9.5 4.3-1.8 7.5-5.4 7.5-9.5V6L12 3Zm-3 9 2 2 4-4',
   time: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-15v5l3 2',
   explore: 'M12 6.5C9.5 4.5 6.5 4 3 5v13c3.5-1 6.5-.5 9 1.5 2.5-2 5.5-2.5 9-1.5V5c-3.5-1-6.5-.5-9 1.5Zm0 0v13',
-  together: 'M20.8 8.6c0-2.5-1.9-4.1-4.1-4.1-1.9 0-3.4 1.4-4.7 3-1.3-1.6-2.8-3-4.7-3-2.2 0-4.1 1.6-4.1 4.1 0 4.1 5 7.5 8.8 11 3.8-3.5 8.8-6.9 8.8-11Z',
   app: 'M4 6h16M4 12h16M4 18h16M8 3.5v5M16 9.5v5M10 15.5v5',
   access: 'M7 10V7a5 5 0 1 1 10 0v3M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm7 4v3',
   back: 'm14 6-6 6 6 6',
@@ -484,7 +483,6 @@ const icons = {
 const rowTones = {
   time: { background: '#e5eee2', foreground: '#33583f' },
   explore: { background: '#f5e8cb', foreground: '#765421' },
-  together: { background: '#f4e3de', foreground: '#8b493f' },
   app: { background: '#e9e9f1', foreground: '#515575' },
   access: { background: '#e6ebe9', foreground: '#456057' },
   mode: { background: '#e5eee2', foreground: '#33583f' },

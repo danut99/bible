@@ -267,6 +267,7 @@ export function DailyMomentFlow({
   saved,
   prayerSaved,
   reflectionText,
+  childFocused = false,
   goodThing,
   onGoodThingChange,
   onToggleSave,
@@ -284,6 +285,7 @@ export function DailyMomentFlow({
   saved: boolean;
   prayerSaved: boolean;
   reflectionText?: string;
+  childFocused?: boolean;
   goodThing: string;
   onGoodThingChange: (text: string) => void;
   onToggleSave: () => void;
@@ -504,7 +506,7 @@ export function DailyMomentFlow({
   return (
     <View style={styles.wrap}>
       {verseImage.element}
-      <View style={styles.card}>
+      <View style={[styles.card, childFocused && styles.cardChild]}>
         <View pointerEvents="none" style={styles.cardTail} />
         {stage === 0 && (
           <View style={styles.cardBody}>
@@ -571,7 +573,7 @@ export function DailyMomentFlow({
             <View style={styles.questionBox}>
               <Text style={styles.questionLabel}>{t.questionLabel}</Text>
               <Text style={styles.questionText}>{devotional.question}</Text>
-              <ReflectionNote key={devotional.id} lang={lang} savedText={reflectionText} onSave={onSaveReflection} />
+              {!childFocused && <ReflectionNote key={devotional.id} lang={lang} savedText={reflectionText} onSave={onSaveReflection} />}
             </View>
             <ListenPill lang={lang} speaking={listening === 'active'} onPress={toggleListening} />
           </View>
@@ -1059,7 +1061,9 @@ const styles = StyleSheet.create({
   tabBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1019147a',
+    backgroundColor: '#101914c2',
+    borderWidth: 1,
+    borderColor: '#fff4dc38',
     borderRadius: 20,
     padding: 4,
     gap: 4,
@@ -1082,6 +1086,7 @@ const styles = StyleSheet.create({
     boxShadow: '0px 12px 28px #0a141052',
     marginTop: 8,
   },
+  cardChild: { paddingHorizontal: 18, paddingVertical: 16, borderRadius: 22, marginTop: 5 },
   cardTail: {
     position: 'absolute',
     top: -6,
@@ -1103,9 +1108,9 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     textAlign: 'center',
   },
-  title: { color: '#2b221a', fontFamily: fonts.semibold, fontSize: 22, lineHeight: 28, textAlign: 'center' },
+  title: { color: '#2b221a', fontFamily: fonts.semibold, fontSize: 22, lineHeight: 27, textAlign: 'center' },
   verse: { color: '#47392b', fontFamily: fonts.medium, fontSize: 17.5, lineHeight: 25, textAlign: 'center' },
-  bodyText: { color: '#4d4135', fontFamily: fonts.regular, fontSize: 16.5, lineHeight: 24, textAlign: 'center' },
+  bodyText: { color: '#4d4135', fontFamily: fonts.regular, fontSize: 16, lineHeight: 22, textAlign: 'center' },
   prayerText: { color: '#3b2f23', fontFamily: fonts.medium, fontSize: 16.5, lineHeight: 24, textAlign: 'center' },
   prayerFavorite: { alignItems: 'center', gap: 4 },
   pillRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 },
@@ -1125,8 +1130,8 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: '#f3e8d2',
     borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     alignItems: 'center',
     gap: 4,
     marginTop: 4,
@@ -1138,7 +1143,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
     textTransform: 'uppercase',
   },
-  questionText: { color: '#3b2f23', fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, textAlign: 'center' },
+  questionText: { color: '#3b2f23', fontFamily: fonts.semibold, fontSize: 16, lineHeight: 21, textAlign: 'center' },
   reflectionNote: { width: '100%', alignItems: 'center', gap: 6 },
   reflectionToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 10 },
   reflectionInput: { minHeight: 86, backgroundColor: '#fcf6ea', textAlignVertical: 'top' },

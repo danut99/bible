@@ -431,8 +431,6 @@ function Opening() {
     } else if (task.kind === 'moment') {
       const kind = taskMoment(config, getCurrentPeriod());
       if (kind) openMoment(kind, true);
-    } else if (task.kind === 'family') {
-      goTo('family', true);
     } else if (task.activityId === 'creation') {
       goTo('creation', true);
     } else if (task.activityId?.startsWith('feed:')) {
@@ -615,7 +613,10 @@ function Opening() {
   const lesson = getLessonToday(config);
   const homePeriod = canOpenStep(currentPeriod, parentsState, childHasFeed)
     ? currentPeriod : momentKinds.find(kind => canOpenStep(kind, parentsState, childHasFeed));
-  const hasChildCards = childMode && (!!lesson || !!config.family || !!config.external || tovaLimited || parentsState.tovaRemaining !== null);
+  const childMomentDevotional = childMode && homePeriod
+    ? getDailyDevotional(homePeriod, lang, getTovaDay(clock))
+    : null;
+  const hasChildCards = childMode && (!!lesson || !!config.external || tovaLimited || parentsState.tovaRemaining !== null);
   const homeIntroTop = Math.max(top + (compactHeight ? 54 : 68), compactHeight ? 56 : 76,
     showWinterHomeDecor ? garlandTop + winterGarlandHeight + 3 : 0);
   const dockBottom = Math.max(16, bottom + 10);
@@ -682,6 +683,7 @@ function Opening() {
       )}
       {profileOpen && !showShieldIntro && (
         <ProfileMenu lang={lang} top={headerTop} compact={compactWidth} hasNewBadges={badges.unseen.length > 0}
+          winter={preferences.winterDecor} onWinterChange={toggleWinterDecor}
           onClose={() => setProfileOpen(false)}
           onBadges={childMode ? undefined : () => goTo('badges', true)}
           onSettings={childMode ? undefined : () => goTo('settings', true)}
@@ -723,7 +725,13 @@ function Opening() {
           winter={preferences.winterDecor} appSettings={appSettings} onClose={() => goTo('home', true)} />
       )}
       {ready && parents.ready && step !== 'scroll' && !isParentsScreen && (
-        <ScrollView ref={scroll} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          ref={scroll}
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets
+        >
           <Animated.View style={[styles.frame, isDetailScreen && styles.frameTop, { minHeight: artworkHeight, opacity }]}>
             <View style={[styles.sceneBackground, (isDetailScreen || isFamilyHome) && { bottom: undefined, height: artworkHeight }]}>
               {isFamilyHome ? (
@@ -742,22 +750,6 @@ function Opening() {
                 )}
                 {step === 'home' && (
                   <View style={[styles.headerActions, compactWidth && styles.headerActionsCompact]}>
-                    <Pressable accessibilityRole="switch" accessibilityLabel={t.winterDecor}
-                      accessibilityState={{ checked: preferences.winterDecor }}
-                      aria-checked={preferences.winterDecor} hitSlop={8}
-                      onPress={toggleWinterDecor}
-                      style={({ pressed }) => [
-                        styles.langSingle, styles.headerToggle, styles.winterButton, preferences.winterDecor && styles.winterButtonActive,
-                        pressed && styles.pressed,
-                      ]}>
-                      <Svg width={12} height={12} viewBox="0 0 24 24" fill="none"
-                        stroke={preferences.winterDecor ? '#263b50' : '#f3e5c5'} strokeWidth={1.8} strokeLinecap="round">
-                        <Path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 5l3 2 3-2M9 19l3-2 3 2" />
-                      </Svg>
-                      <Text style={[styles.headerBackText, styles.winterButtonText, preferences.winterDecor && styles.winterButtonTextActive]}>
-                        {t.winter}
-                      </Text>
-                    </Pressable>
                     <LangSwitcher lang={lang} onChange={changeLang} style={styles.headerToggle} />
                     {!childMode && <Pressable onPress={() => goTo('saved')} accessibilityRole="button" accessibilityLabel={t.favoritesLabel} hitSlop={8} style={({ pressed }) => [styles.headerHeart, pressed && styles.pressed]}>
                       <Svg width={15} height={15} viewBox="0 0 24 24">
@@ -850,8 +842,16 @@ function Opening() {
               {step === 'home' && (
                 <View style={[styles.homeActions, isFamilyHome && styles.familyHomeActions]}>
                   {childMode && lesson && <DailyLessonCard lang={lang} lesson={lesson} onOpen={() => goTo('daily-lesson', true)} />}
-                  {hasChildCards && <ParentsChildCards lang={lang} state={parentsState}
-                    onTask={openParentsTask} onFamily={() => goTo('family', true)} />}
+                  {childMode && homePeriod && childMomentDevotional && (
+                    <HomeAction
+                      label={parentsLabels[lang].versePrayer}
+                      onPress={() => openMoment(homePeriod, true)}
+                      evening={homePeriod === 'evening'}
+                      done={Boolean(todayEntry?.[homePeriod])}
+                      compact={compact}
+                    />
+                  )}
+                  {hasChildCards && <ParentsChildCards lang={lang} state={parentsState} onTask={openParentsTask} />}
                   {!childMode && homePeriod && <HomeAction
                     label={resumeCurrent && homePeriod === currentPeriod ? t.resumeMoment : periodButtonLabel}
                     onPress={() => openMoment(homePeriod)}
@@ -900,6 +900,7 @@ function Opening() {
                   kind={momentKind}
                   lang={lang}
                   devotional={activeDevotional}
+                  childFocused={childMode}
                   stage={momentStage}
                   saved={savedVerses.includes(activeDevotional.id)}
                   prayerSaved={savedPrayers.includes(activeDevotional.id)}
@@ -938,10 +939,6 @@ function Opening() {
                   onSaveNote={(text, mood) => addJournalEntry(text, { type: 'mood', mood })} />
               )}
 
-              {step === 'family' && config.family && (
-                <ParentsReading lang={lang} storyId={config.family.storyId} question={config.family.question}
-                  onReadBible={childCanReadBible ? openBibleReference : undefined} />
-              )}
               {step === 'daily-lesson' && lesson && (
                 <DailyLessonView key={lesson.day + lesson.storyId} lang={lang} lesson={lesson}
                   onReadBible={childCanReadBible ? openBibleReference : undefined}
@@ -970,21 +967,21 @@ function Opening() {
 
 function isDetailStep(step: Step) {
   return step === 'saved' || step === 'settings' || step === 'parents' || step === 'mood' || step === 'badges' ||
-    step === 'family' || step === 'task-reading' || step === 'daily-lesson';
+    step === 'task-reading' || step === 'daily-lesson';
 }
 
 function canOpenStep(step: Step, state: ParentsChildState, hasFeed: boolean) {
-  if (!state.protected) return step !== 'family' && step !== 'task-reading' && step !== 'daily-lesson';
+  if (!state.protected) return step !== 'task-reading' && step !== 'daily-lesson';
   const { config } = state;
   const task = config.external?.task;
   if (step === 'home' || step === 'parents') return true;
-  if (step === 'family') return !!config.family && isAllowed(config, feedActivity(config.family.storyId));
   if (step === 'daily-lesson') return !!getLessonToday(config);
   if (step === 'task-reading') return task?.kind === 'activity' && !!task.activityId?.startsWith('feed:') && isAllowed(config, task.activityId);
   const moment = momentKinds.find(kind => step === kind);
   const activity = moment ? momentActivity(moment) : isStoryFlow(step) ? 'creation' : step;
   if (!isAllowed(config, activity) && (moment || activity === 'creation' || step === 'mood')) return false;
   if (step === 'scroll') return hasFeed && state.tovaStatus === 'allowed';
+  if (moment && isAllowed(config, activity)) return true;
   return !state.externalTaskDone && ((!!moment && task?.kind === 'moment') ||
     (task?.kind === 'activity' && task.activityId === activity));
 }

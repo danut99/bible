@@ -124,11 +124,13 @@ export function AvatarButton({ lang, expanded, hasNew, onPress }: {
   );
 }
 
-export function ProfileMenu({ lang, top, compact, hasNewBadges, onClose, onBadges, onSettings, onParents, parentsActionLabel }: {
+export function ProfileMenu({ lang, top, compact, hasNewBadges, winter, onWinterChange, onClose, onBadges, onSettings, onParents, parentsActionLabel }: {
   lang: Lang;
   top: number;
   compact: boolean;
   hasNewBadges: boolean;
+  winter: boolean;
+  onWinterChange: () => void;
   onClose: () => void;
   onBadges?: () => void;
   onSettings?: () => void;
@@ -142,6 +144,18 @@ export function ProfileMenu({ lang, top, compact, hasNewBadges, onClose, onBadge
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
         <View pointerEvents="box-none" style={[styles.menuFrame, { paddingTop: top + 50, paddingHorizontal: compact ? 14 : 23 }]}>
           <View style={styles.menu} accessibilityViewIsModal aria-modal>
+            <Pressable accessibilityRole="switch" accessibilityLabel={t.winterDecor} accessibilityState={{ checked: winter }}
+              aria-checked={winter} onPress={onWinterChange} style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}>
+              <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="#70573a" strokeWidth={1.7}
+                strokeLinecap="round">
+                <Path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 5l3 2 3-2M9 19l3-2 3 2" />
+              </Svg>
+              <Text style={styles.menuLabel}>{t.winter}</Text>
+              <View style={[styles.menuSwitch, winter && styles.menuSwitchActive]}>
+                <View style={[styles.menuSwitchThumb, winter && styles.menuSwitchThumbActive]} />
+              </View>
+            </Pressable>
+            {(onBadges || onSettings || onParents) && <View style={detailStyles.divider} />}
             {onBadges && <Pressable accessibilityRole="button" accessibilityLabel={hasNewBadges ? `${t.myBadges}, ${t.newBadgesA11y}` : t.myBadges}
               onPress={onBadges} style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}>
               <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="#70573a" strokeWidth={1.7} strokeLinejoin="round">
@@ -287,6 +301,10 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: '#fffaf0', backgroundColor: '#fcf2d9', boxShadow: '0px 8px 24px #151c1590' },
   menuRow: { minHeight: 47, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 6 },
   menuLabel: { color: '#33291e', fontFamily: fonts.semibold, fontSize: 16, flexShrink: 1 },
+  menuSwitch: { width: 34, height: 20, marginLeft: 'auto', borderRadius: 10, padding: 2, backgroundColor: '#c9bda6', justifyContent: 'center' },
+  menuSwitchActive: { backgroundColor: '#6f8879' },
+  menuSwitchThumb: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#fffaf0' },
+  menuSwitchThumbActive: { transform: [{ translateX: 14 }] },
   newLabel: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10, backgroundColor: '#f6dfba' },
   newLabelText: { color: '#7a4512', fontFamily: fonts.semibold, fontSize: 12, lineHeight: 17 },
   count: { color: '#fcf2d9', fontFamily: fonts.medium, textAlign: 'center', fontSize: 15, marginBottom: 5,
