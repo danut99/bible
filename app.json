@@ -30,6 +30,7 @@
       "expo-font",
       "expo-notifications",
       "./plugins/withAndroidLauncherIcon",
+      "./plugins/withAndroidHermesRepository",
       [
         "expo-audio",
         {
