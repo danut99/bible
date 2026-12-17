@@ -14,6 +14,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -23,6 +26,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.ImageView
@@ -37,6 +41,7 @@ class QuietShieldService : Service() {
   private val keyguard by lazy { checkNotNull(getSystemService(KeyguardManager::class.java)) }
   private val usage by lazy { checkNotNull(getSystemService(UsageStatsManager::class.java)) }
   private val windows by lazy { checkNotNull(getSystemService(WindowManager::class.java)) }
+  private val audio by lazy { checkNotNull(getSystemService(AudioManager::class.java)) }
   private var foregroundPackage: String? = null
   private var foregroundClass: String? = null
   private var lastCheckedAt = 0L
@@ -47,6 +52,8 @@ class QuietShieldService : Service() {
   private var checkedPackagesAt = 0L
   private var overlay: View? = null
   private var overlayKey: String? = null
+  private var overlayAudioPackage: String? = null
+  private var overlayAudioFocus: AudioFocusRequest? = null
 
   private val screenEvents = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -89,11 +96,11 @@ class QuietShieldService : Service() {
           !interactive || activePackage == null -> hideOverlay()
           activePackage in parental && activePackage in canPause && rule != null -> {
             when (rule.status) {
-              "outside", "task", "exhausted" -> showOverlay(rule)
+              "outside", "task", "exhausted" -> showOverlay(activePackage, rule)
               else -> hideOverlay()
             }
           }
-          activePackage in quiet && !currentMomentCompleted() && ParentsRules.quietMomentAvailable(this@QuietShieldService, now) -> showOverlay()
+          activePackage in quiet && !currentMomentCompleted() && ParentsRules.quietMomentAvailable(this@QuietShieldService) -> showOverlay(activePackage)
           else -> hideOverlay()
         }
         charging = rule?.takeIf { it.status == "allowed" && overlay == null }
@@ -211,11 +218,14 @@ class QuietShieldService : Service() {
       .build()
   }
 
-  private fun showOverlay(parent: ParentsRules.External? = null) {
+  private fun showOverlay(activePackage: String, parent: ParentsRules.External? = null) {
     val localized = tovaLanguage()
     val key = "${parent?.status}:${parent?.task}:${parent?.title}:${parent?.reset}:${localized.resources.configuration.locales[0]}"
-    if (overlayKey == key && overlay != null) return
-    hideOverlay()
+    val previous = overlay
+    if (overlayKey == key && previous != null) {
+      requestOverlayAudioFocus(activePackage)
+      return
+    }
     val view = LayoutInflater.from(localized).inflate(R.layout.tova_shield_overlay, null)
     view.findViewById<ImageView>(R.id.tova_shield_scenery).setImageResource(currentScenery())
     val button = view.findViewById<Button>(R.id.tova_shield_open)
@@ -236,7 +246,9 @@ class QuietShieldService : Service() {
           else -> localized.getString(R.string.tova_parents_moment)
         }
       }
-      view.findViewById<TextView>(R.id.tova_shield_reason).text = reason
+      view.findViewById<TextView>(R.id.tova_shield_reason).text = if (parent.status == "task") {
+        localized.getString(R.string.tova_parents_after_limit, reason)
+      } else reason
       if (parent.status == "task" && parent.task != "manual") button.setText(R.string.tova_parents_open_task)
       else button.visibility = View.GONE
     }
@@ -259,16 +271,57 @@ class QuietShieldService : Service() {
       WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
       PixelFormat.OPAQUE,
     )
+    layOutOverlayEdgeToEdge(view, params)
     windows.addView(view, params)
     overlay = view
     overlayKey = key
+    if (previous != null) windows.removeView(previous)
+    requestOverlayAudioFocus(activePackage)
+  }
+
+  @Suppress("DEPRECATION")
+  private fun layOutOverlayEdgeToEdge(view: View, params: WindowManager.LayoutParams) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      params.setFitInsetsTypes(0)
+      params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+      view.setOnApplyWindowInsetsListener { content, insets ->
+        val safe = insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        content.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+        insets
+      }
+    } else {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+      }
+      params.flags = params.flags or WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR
+      view.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+      view.fitsSystemWindows = true
+    }
+  }
+
+  private fun requestOverlayAudioFocus(activePackage: String) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || overlayAudioPackage == activePackage) return
+    overlayAudioPackage = activePackage
+    // Android 12+ can fade out the previous media owner when it receives a full focus request.
+    val request = overlayAudioFocus ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+      .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+      .build()
+    if (audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+      overlayAudioFocus = request
+    }
   }
 
   private fun hideOverlay() {
     val view = overlay ?: return
     overlay = null
     overlayKey = null
-    if (view.isAttachedToWindow) windows.removeView(view)
+    overlayAudioPackage = null
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      overlayAudioFocus?.let { audio.abandonAudioFocusRequest(it) }
+      overlayAudioFocus = null
+    }
+    windows.removeView(view)
   }
 
   companion object {

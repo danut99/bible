@@ -1,9 +1,9 @@
-import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
-import * as Speech from 'expo-speech';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAudioPlayer } from 'expo-audio';
+import { useEffect, useRef, useState } from 'react';
 import { AppState, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import type { BibleFragment } from './bible';
+import { getOverviewEpisode, overviewLabels } from './bibleOverview';
 import { BibleReaderLink } from './BibleReader';
 import { getDevotionalById, getWeekDays, type DailyDevotional, type DailyLog, type MomentKind } from './daily';
 import { detailStyles } from './detailStyles';
@@ -12,6 +12,7 @@ import type { Mood } from './moodMoments';
 import { fonts, PlushButton } from './Plush';
 import { formatShareMessage, shareText } from './share';
 import { useVerseImageShare } from './ShareCard';
+import { useReadAloud } from './useReadAloud';
 
 const bellSound = require('./assets/sounds/bell.wav');
 import { getFeedItemById } from './verses';
@@ -22,7 +23,8 @@ export type JournalEntry = {
   text: string;
   source?: { type: 'mood'; mood: Mood }
     | { type: 'reflection'; devotionalId: string }
-    | (BibleFragment & { type: 'bible'; edition: string });
+    | (BibleFragment & { type: 'bible'; edition: string })
+    | (BibleFragment & { type: 'overview'; episodeId: string });
 };
 
 function formatShortDate(dateKey: string, lang: Lang) {
@@ -37,7 +39,6 @@ function formatShortDate(dateKey: string, lang: Lang) {
 }
 
 const durations = [60, 120, 180] as const;
-const speechStartTimeoutMs = 12_000;
 
 function displayVerse(text: string, reference: string, lang: Lang) {
   if (/ · (parafrazare|paraphrase)$/.test(reference)) return text;
@@ -82,19 +83,38 @@ export function WeekLights({ log, lang, today, calendarOnly = false }: { log: Da
   return (
     <View style={[styles.weekBar, calendarOnly && styles.calendarBar]} accessibilityRole="summary">
       {days.map(({ key, label, date, isToday }) => {
-        const entry = calendarOnly ? undefined : log[key];
-        const count = [entry?.morning, entry?.midday, entry?.evening].filter(Boolean).length;
-        const lit = count > 0;
-        const multi = count >= 2;
         const dayName = date.toLocaleDateString(lang === 'ro' ? 'ro-RO' : 'en-US', { weekday: 'long' });
         const dayLabel = isToday ? `${dayName}, ${t.todayA11y}` : dayName;
-        const a11yLabel = calendarOnly ? dayLabel : t.weekLightA11y
-          .replace('{day}', dayLabel).replace('{count}', String(count));
+        if (calendarOnly) {
+          return (
+            <View key={key} style={styles.weekDay} accessible accessibilityLabel={dayLabel}>
+              {isToday ? (
+                <View style={styles.calendarStar} accessible={false}>
+                  <Svg width="100%" height="100%" viewBox="0 0 32 32" accessible={false}>
+                    <Path d="M14.4 3.6q1.6-3.1 3.2 0l3.9 6.7 7.7 1.2q3.3.6 1 3.1l-5.7 5.3 1.2 7.8q.6 3.3-2.5 2l-7.2-3.4-7.2 3.4q-3.1 1.3-2.5-2l1.2-7.8-5.7-5.3q-2.3-2.5 1-3.1l7.7-1.2Z"
+                      fill="#ffd974" stroke="#fff4dc" strokeWidth={1.2} strokeLinejoin="round" />
+                    <Circle cx={11.8} cy={15.5} r={1.15} fill="#674921" />
+                    <Circle cx={20.2} cy={15.5} r={1.15} fill="#674921" />
+                    <Circle cx={10} cy={18.6} r={1.35} fill="#ee9570" />
+                    <Circle cx={22} cy={18.6} r={1.35} fill="#ee9570" />
+                    <Path d="M13.5 18.8q2.5 3.2 5 0" fill="none" stroke="#674921" strokeWidth={1.2} strokeLinecap="round" />
+                  </Svg>
+                </View>
+              ) : (
+                <View style={styles.calendarToken}>
+                  <Text style={styles.calendarLetter}>{label}</Text>
+                </View>
+              )}
+            </View>
+          );
+        }
+        const entry = log[key];
+        const count = [entry?.morning, entry?.midday, entry?.evening].filter(Boolean).length;
+        const a11yLabel = t.weekLightA11y.replace('{day}', dayLabel).replace('{count}', String(count));
         return (
           <View key={key} style={styles.weekDay} accessible accessibilityLabel={a11yLabel}>
-            <View style={[styles.weekDot, lit && styles.weekDotLit, isToday && styles.weekDotToday, calendarOnly && styles.calendarDot,
-              calendarOnly && isToday && styles.calendarDotToday]}>
-              {multi && <View style={styles.weekDotCore} />}
+            <View style={[styles.weekDot, count > 0 && styles.weekDotLit, isToday && styles.weekDotToday]}>
+              {count >= 2 && <View style={styles.weekDotCore} />}
             </View>
             <Text style={[styles.weekLabel, isToday && styles.weekLabelToday]}>{label}</Text>
           </View>
@@ -299,9 +319,6 @@ export function DailyMomentFlow({
   const t = strings[lang];
   const bell = useAudioPlayer(bellSound);
   const bellArmed = useRef(false);
-  const [listening, setListening] = useState<'idle' | 'active' | 'error'>('idle');
-  const speechRequest = useRef<{ queued: boolean; startupTimer: ReturnType<typeof setTimeout> } | null>(null);
-  const pendingSpeechStop = useRef<Promise<void> | null>(null);
   const verseImage = useVerseImageShare();
   const verse = displayVerse(devotional.verse, devotional.reference, lang);
   const [selectedSeconds, setSelectedSeconds] = useState<number>(60);
@@ -327,99 +344,9 @@ export function DailyMomentFlow({
     }
   }
 
-  function stageText() {
-    if (stage === 0) return `${devotional.title}. ${devotional.verse}`;
-    if (stage === 1) return `${devotional.takeaway} ${devotional.question}`;
-    return devotional.prayer;
-  }
-
-  const cancelSpeech = useCallback(() => {
-    const request = speechRequest.current;
-    if (!request) return;
-    speechRequest.current = null;
-    clearTimeout(request.startupTimer);
-    if (request.queued) {
-      pendingSpeechStop.current = Speech.stop().catch(() => {});
-    }
-  }, []);
-
-  async function toggleListening() {
-    if (speechRequest.current) {
-      cancelSpeech();
-      setListening('idle');
-      return;
-    }
-
-    const request = {
-      queued: false,
-      startupTimer: setTimeout(() => {
-        if (speechRequest.current !== request) return;
-        cancelSpeech();
-        setListening('error');
-      }, speechStartTimeoutMs),
-    };
-    speechRequest.current = request;
-    setListening('active');
-
-    function finish(status: 'idle' | 'error') {
-      if (speechRequest.current !== request) return;
-      clearTimeout(request.startupTimer);
-      speechRequest.current = null;
-      setListening(status);
-    }
-
-    const locale = lang === 'ro' ? 'ro-RO' : 'en-US';
-    try {
-      if (Platform.OS === 'web') {
-        if (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance !== 'function') {
-          finish('error');
-          return;
-        }
-      } else if (pendingSpeechStop.current) {
-        await pendingSpeechStop.current;
-      }
-
-      if (Platform.OS === 'android') {
-        // Wait for the engine before queuing speech so a canceled request cannot start after initialization.
-        const voices = await Speech.getAvailableVoicesAsync();
-        if (!voices.some(voice => voice.language.toLowerCase().split('-')[0] === lang)) {
-          finish('error');
-          return;
-        }
-      } else if (Platform.OS === 'ios') {
-        await setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'mixWithOthers' });
-      }
-
-      if (speechRequest.current !== request) return;
-      request.queued = true;
-      Speech.speak(stageText(), {
-        // Expo's Android implementation accepts the language subtag here.
-        language: Platform.OS === 'android' ? lang : locale,
-        rate: 0.92,
-        useApplicationAudioSession: true,
-        onStart: () => clearTimeout(request.startupTimer),
-        onDone: () => finish('idle'),
-        onStopped: () => finish('idle'),
-        onError: () => finish('error'),
-      });
-    } catch {
-      finish('error');
-    }
-  }
-
-  useEffect(() => {
-    setListening('idle');
-    const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') {
-        cancelSpeech();
-        setListening('idle');
-      }
-    });
-    return () => {
-      subscription.remove();
-      cancelSpeech();
-    };
-  }, [cancelSpeech, devotional.id, lang, stage]);
+  const spokenText = stage === 0 ? `${devotional.title}. ${devotional.verse}`
+    : stage === 1 ? `${devotional.takeaway} ${devotional.question}` : devotional.prayer;
+  const { status: listening, toggle: toggleListening } = useReadAloud(lang, spokenText, devotional.id);
 
   useEffect(() => {
     if (remaining !== 0 || !bellArmed.current) return;
@@ -683,6 +610,7 @@ export function SavedVersesView({
   onPrayerSavedChange,
   onReadVerse,
   onReadContext,
+  onOpenOverviewEpisode,
   onAddGoodThing,
   onDeleteEntry,
   onBack,
@@ -695,6 +623,7 @@ export function SavedVersesView({
   onPrayerSavedChange: (id: string, saved: boolean) => Promise<void>;
   onReadVerse: (reference: string) => void;
   onReadContext: (reference: string, edition: string) => void;
+  onOpenOverviewEpisode: (id: string) => void;
   onAddGoodThing: (text: string) => Promise<void>;
   onDeleteEntry: (id: string) => void;
   onBack: () => void;
@@ -731,11 +660,13 @@ export function SavedVersesView({
   const visibleEntries = journalEntries.map(({ source, ...entry }) => ({
     ...entry,
     source,
+    overviewEpisode: source?.type === 'overview' ? getOverviewEpisode(source.episodeId) : undefined,
     question: source?.type === 'reflection' ? getDevotionalById(source.devotionalId, lang)?.question : undefined,
-  })).filter(({ dateKey, text, source, question }) => matchesSearch(query,
+  })).filter(({ dateKey, text, source, question, overviewEpisode }) => matchesSearch(query,
     text, formatShortDate(dateKey, lang), question,
-    source?.type === 'bible' ? source.reference : undefined,
-    source?.type === 'bible' ? source.text : undefined,
+    source?.type === 'bible' || source?.type === 'overview' ? source.reference : undefined,
+    source?.type === 'bible' || source?.type === 'overview' ? source.text : undefined,
+    overviewEpisode?.[lang].title,
     source?.type === 'mood' ? t.moods[source.mood] : undefined,
     source?.type === 'reflection' ? t.stageTabs[1] : undefined,
   ));
@@ -954,7 +885,7 @@ export function SavedVersesView({
               </View>
             </View>
           ) : (
-            visibleEntries.map(({ source, question, ...entry }) => (
+            visibleEntries.map(({ source, question, overviewEpisode, ...entry }) => (
               <View key={entry.id} style={styles.savedCard}>
                 <View style={styles.savedCardTop}>
                   <View style={styles.journalMeta}>
@@ -963,6 +894,7 @@ export function SavedVersesView({
                       <Text style={styles.journalSource}>{t.moodTitle} · {t.moods[source.mood]}</Text>
                     )}
                     {source?.type === 'reflection' && <Text style={styles.journalSource}>{t.stageTabs[1]}</Text>}
+                    {source?.type === 'overview' && <Text style={styles.journalSource}>{overviewLabels[lang].title}</Text>}
                   </View>
                   <Pressable
                     accessibilityRole="button"
@@ -975,17 +907,26 @@ export function SavedVersesView({
                   </Pressable>
                 </View>
                 {question && <Text style={styles.savedTitle}>{question}</Text>}
-                {source?.type === 'bible' && (
+                {(source?.type === 'bible' || source?.type === 'overview') && (
                   <>
-                    <Text style={styles.savedTitle}>{source.reference}</Text>
-                    <Text style={styles.journalSource}>{source.edition}</Text>
+                    <Text style={styles.savedTitle}>{overviewEpisode?.[lang].title ?? source.reference}</Text>
+                    {source.type === 'bible' && <Text style={styles.journalSource}>{source.edition}</Text>}
                     <Text style={styles.savedVerse}>{source.text}</Text>
                   </>
                 )}
-                {Boolean(entry.text) && <Text style={source?.type === 'bible' ? styles.bibleNote : styles.savedVerse}>{entry.text}</Text>}
+                {Boolean(entry.text) && (
+                  <Text style={source?.type === 'bible' || source?.type === 'overview' ? styles.bibleNote : styles.savedVerse}>{entry.text}</Text>
+                )}
                 {source?.type === 'bible' && (
                   <BibleReaderLink reference={source.reference} lang={lang} label={t.openBibleContext}
                     onRead={reference => onReadContext(reference, source.edition)} />
+                )}
+                {overviewEpisode && (
+                  <Pressable accessibilityRole="button" onPress={() => onOpenOverviewEpisode(overviewEpisode.id)}
+                    style={({ pressed }) => [detailStyles.actionRow, pressed && detailStyles.pressed]}>
+                    <Text style={detailStyles.actionRowText}>{overviewLabels[lang].openEpisode}</Text>
+                    <Text aria-hidden style={detailStyles.actionRowArrow}>›</Text>
+                  </Pressable>
                 )}
               </View>
             ))
@@ -1029,9 +970,12 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   weekDay: { alignItems: 'center', gap: 4 },
-  calendarBar: { marginTop: 1, paddingHorizontal: 15, paddingVertical: 7, gap: 13, backgroundColor: '#253020a8' },
-  calendarDot: { width: 9, height: 9, borderRadius: 5 },
-  calendarDotToday: { backgroundColor: '#ebc278', borderColor: '#ffe9b6', borderWidth: 1 },
+  calendarBar: { maxWidth: '100%', marginTop: 0, paddingHorizontal: 0, paddingVertical: 1, gap: 6, backgroundColor: 'transparent' },
+  calendarToken: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 15,
+    borderWidth: 1, borderBottomWidth: 3, borderColor: '#d8b680', borderBottomColor: '#be8e47', backgroundColor: '#ebc278' },
+  calendarLetter: { color: '#674921', fontFamily: fonts.semibold, fontSize: 15, lineHeight: 18 },
+  calendarStar: { width: 39, height: 39, alignItems: 'center', justifyContent: 'center',
+    borderRadius: 20, backgroundColor: '#d6a45c66', boxShadow: '0px 0px 14px #f5c874aa' },
   weekDot: {
     width: 14,
     height: 14,

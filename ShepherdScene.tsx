@@ -112,18 +112,18 @@ function Crossfade({ source, reduceMotion, resizeMode = 'cover', duration = 900,
 
 const decorativeSvgProps = Platform.OS === 'web' ? {} : { accessible: false as const };
 
-function SoftGroundShadow({ size }: { size: number }) {
+export function SoftGroundShadow({ size, seated = false }: { size: number | '100%'; seated?: boolean }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
     <Svg width={size} height={size} viewBox="0 0 200 200" style={StyleSheet.absoluteFill} {...decorativeSvgProps}>
       <Defs>
         <RadialGradient id={`${id}s`} cx="50%" cy="50%" rx="50%" ry="50%">
-          <Stop offset="0" stopColor="#261a11" stopOpacity="0.34" />
-          <Stop offset="0.6" stopColor="#261a11" stopOpacity="0.12" />
+          <Stop offset="0" stopColor="#261a11" stopOpacity={seated ? 0.62 : 0.34} />
+          <Stop offset="0.6" stopColor="#261a11" stopOpacity={seated ? 0.32 : 0.12} />
           <Stop offset="1" stopColor="#261a11" stopOpacity="0" />
         </RadialGradient>
       </Defs>
-      <Ellipse cx="100" cy="183" rx="54" ry="9" fill={`url(#${id}s)`} />
+      <Ellipse cx="100" cy={seated ? 180 : 183} rx={seated ? 80 : 54} ry={seated ? 13 : 9} fill={`url(#${id}s)`} />
     </Svg>
   );
 }
@@ -134,6 +134,20 @@ function move(value: Animated.Value, toValue: number, duration: number, easing =
 
 function handWave(wave: Animated.Value) {
   return Animated.sequence([move(wave, 1, 200), move(wave, 0.13, 205), move(wave, 0.87, 190), move(wave, 0, 245)]);
+}
+
+export function HomeShepherd({ period, reduceMotion }: { period: MomentKind; reduceMotion: boolean }) {
+  const { width, height } = useWindowDimensions();
+  const source = period === 'morning' ? seaShepherd : period === 'evening' ? facingShepherd : homeShepherd;
+  const maxHeight = Math.min(width * 0.66, height * 0.32, 275);
+  return (
+    <View pointerEvents="none" style={styles.homeSpace}>
+      <View style={[styles.homeFigure, { maxHeight }]}>
+        <SoftGroundShadow size="100%" seated />
+        <Crossfade source={source} reduceMotion={reduceMotion} resizeMode="contain" duration={450} />
+      </View>
+    </View>
+  );
 }
 
 export function ShepherdScene({ scene, period, winter, height, figureBottom, storyFigureBottom, reduceMotion }: {
@@ -150,7 +164,6 @@ export function ShepherdScene({ scene, period, winter, height, figureBottom, sto
   const frameWidth = Math.min(width, 512);
   const storyCentered = scene === 'rest' || isMoment;
   const storySize = getStoryFigureSize(frameWidth, height, storyCentered);
-  const homeFigureSize = Math.min(width * 0.66, height * 0.32, 275);
   const storyLeft = storyCentered ? (frameWidth - storySize) / 2 + 6 : storyFigureLeft;
   const storyPresence = useRef(new Animated.Value(storyScene ? 1 : 0)).current;
   const storyLift = useRef(new Animated.Value(storyFigureBottom)).current;
@@ -305,7 +318,6 @@ export function ShepherdScene({ scene, period, winter, height, figureBottom, sto
     : scene === 'middayMoment' ? backdrops.midday
     : scene === 'greet' || scene === 'listen' ? shore
     : storyBackgrounds[scene];
-  const homeSource = period === 'morning' ? seaShepherd : period === 'evening' ? facingShepherd : homeShepherd;
 
   return (
     <View style={[styles.scene, { minHeight: height }]}>
@@ -320,12 +332,6 @@ export function ShepherdScene({ scene, period, winter, height, figureBottom, sto
         locations={isMoment || isDetail ? [0, 0.34, 0.64, 1] : [0, 0.26, 0.65, 1]}
         style={StyleSheet.absoluteFill}
       />
-      {isHome && (
-        <View pointerEvents="none" style={[styles.homeFigure, { width: homeFigureSize, height: homeFigureSize, bottom: figureBottom }]}>
-          <SoftGroundShadow size={homeFigureSize} />
-          <Crossfade source={homeSource} reduceMotion={reduceMotion} resizeMode="contain" duration={450} />
-        </View>
-      )}
       <Animated.View pointerEvents="none" style={[styles.storyFigure, {
         width: displayedStory.size, height: displayedStory.size, left: displayedStory.left, opacity: Animated.multiply(storyPresence, storySwap),
         transform: [
@@ -359,6 +365,7 @@ const styles = StyleSheet.create({
   photo: { width: '100%', height: '100%' },
   figure: { position: 'absolute', alignSelf: 'center', bottom: 14 },
   storyFigure: { position: 'absolute', bottom: 0 },
-  homeFigure: { position: 'absolute', alignSelf: 'center' },
+  homeSpace: { flexGrow: 1, flexBasis: 140, justifyContent: 'flex-end' },
+  homeFigure: { flex: 1, transform: [{ translateY: 9 }] },
   lowerFade: { position: 'absolute', height: '24%', bottom: 0, left: 0, right: 0 },
 });

@@ -76,3 +76,18 @@ Keep the original soft teal-blue daytime sky and the three matte sculpted clouds
 
 home-winter-evening.webp | home-night.webp
 Keep the deep teal-indigo sky, original crescent moon and same sparse stars. Preserve the soft warm ambient spill on the empty ground in the foreground, with clear moonlit blue snow over the hills and subtle soft cool shadows. Soft pearl-blue snow caps on the trees and rocks read clearly without becoming bright or overexposed.
+
+Tova Parents Home · Decor și personaje pe straturi separate | ImageGen integrat
+parents-home-{morning,day,evening,winter-morning,winter-day,winter-evening}.webp
+Referințe în ordine: parents-reading-<varianta corespunzătoare>.webp, shore.webp, shepherd-greeting.webp
+Use case: precise-object-edit. Make a background-only, edge-to-edge 2:3 portrait plate for Tova. Image 1 is the edit target and locks the camera, low viewpoint, sky, horizon, the trees, broad deep-teal lake ripples and soft sandbank. Image 2 is the approved quiet shore reference for velvety sand, muted clay stones and tactile miniature lighting. Image 3 is the Tova felt material reference only. Remove the seated shepherd, child, open book, wooden crook, lantern and their shadows and fill their space with the natural continuation of the water and sandbank. Keep the bank at the same height as in image 1, with a wide, empty warm sand patch in the lower center starting around 51% of the image height and continuing through 65%. Leave the upper sky quiet for the app header and the bottom meadow simple and subdued. [Lighting and season.] Preserve the soft rounded matte handcrafted stop-motion miniature and fine, even texture of image 1. No people, animals, furniture, props, writing, borders or UI.
+
+morning: Soft amber first light from the upper left and sage banks with very light mist.
+day: Soft clear daylight, warm ivory clouds and sage green banks.
+evening: Quiet blue hour with slate-blue hills, a muted peach horizon and deep teal water.
+winter-morning: Soft amber winter sunrise, cool slate shadows and felt snow on banks, hills, pines and stones.
+winter-day: Clear soft winter daylight and ivory felt snow on banks, hills, pines and stones.
+winter-evening: Quiet winter blue hour with slate-blue hills, muted peach horizon and felt snow on the banks, pines and stones.
+
+parents-home-reading.webp | parents-reading-day.webp, shepherd-greeting.webp
+Use case: background-extraction. Produce the separately composited foreground sprite for Tova with a genuine transparent alpha channel. Image 1 is the exact subject and camera reference. Keep only the seated cream plush lamb shepherd, his full wooden crook with amber lantern and small leaves, his satchel, the short dark-curled child in clay felt, and the same open book between their hands. Image 2 is the approved Tova character and material reference for the curled forelock, floppy ears, expression, sage olive cloak, cream plush and amber clasp. Preserve the seated posture, relative sizes, full boots and cloak edge, expressions, book and prop placement. Keep warm-neutral soft lighting on the faces, with a distinctly amber lantern that will suit daytime or blue hour at the lakeside. Fit the full group closely in a wide landscape 5:4 or 4:3 frame, with a small clear margin on all four sides. Every pixel outside the figures and their props is transparent, including the space inside the crook. No ground, landscape, background glow, cast shadow, vignette, text or UI. Crisp clean silhouette with natural softly sculpted, tactile matte felt edges.

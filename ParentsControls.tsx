@@ -20,11 +20,11 @@ type EditorProps = {
   save: (changes: Partial<ParentsConfig>) => Promise<void>;
 };
 
-function Feedback({ message }: { message: string }) {
+export function Feedback({ message }: { message: string }) {
   return message ? <Text accessibilityLiveRegion="polite" style={parentsStyles.body}>{message}</Text> : null;
 }
 
-function useOperation(error: string) {
+export function useOperation(error: string) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
@@ -81,11 +81,17 @@ export function Choice({ label, checked, onPress, radio = false, disabled = fals
   );
 }
 
-function Disclosure({ label, expanded, onPress }: { label: string; expanded: boolean; onPress: () => void }) {
+function Disclosure({ label, description, expanded, onPress }: {
+  label: string; description?: string; expanded: boolean; onPress: () => void;
+}) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded} accessibilityLabel={label}
+      accessibilityHint={description}
       onPress={onPress} style={({ pressed }) => [parentsStyles.disclosure, pressed && parentsStyles.checked]}>
-      <Text style={parentsStyles.choiceLabel}>{label}</Text>
+      <View style={parentsStyles.disclosureCopy}>
+        <Text style={parentsStyles.choiceLabel}>{label}</Text>
+        {!!description && <Text style={parentsStyles.caption}>{description}</Text>}
+      </View>
       <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#45604c" strokeWidth="2"
         strokeLinecap="round" strokeLinejoin="round" accessible={false}>
         <Path d={expanded ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
@@ -94,7 +100,7 @@ function Disclosure({ label, expanded, onPress }: { label: string; expanded: boo
   );
 }
 
-function ParentTabs<T extends string>({ tabs, value, onChange }: {
+export function ParentTabs<T extends string>({ tabs, value, onChange }: {
   tabs: { value: T; label: string }[]; value: T; onChange: (value: T) => void;
 }) {
   return (
@@ -121,28 +127,7 @@ function ParentToggle({ label, checked, onChange, disabled }: {
   );
 }
 
-export function ExploreSettings(props: EditorProps) {
-  const [page, setPage] = useState<'lesson' | 'catalog'>('lesson');
-  const t = parentsLabels[props.lang];
-  const bibleReading = props.state.config.bibleReading === true;
-  const readingOption = useOperation(t.error);
-  return (
-    <>
-      <ParentTabs value={page} onChange={setPage}
-        tabs={[{ value: 'lesson', label: t.dailyStory }, { value: 'catalog', label: t.allowedContent }]} />
-      {page === 'lesson' ? <LessonSettings {...props} /> : (
-        <>
-          <ParentToggle label={t.allowBibleReading} checked={bibleReading} disabled={readingOption.busy}
-            onChange={value => void readingOption.perform(() => props.save({ bibleReading: value }))} />
-          <Feedback message={readingOption.message} />
-          <ContentSettings {...props} />
-        </>
-      )}
-    </>
-  );
-}
-
-function LessonSettings({ lang, state, save }: EditorProps) {
+export function LessonSettings({ lang, state, save }: EditorProps) {
   const t = parentsLabels[lang];
   const lesson = getLessonToday(state.config);
   const options = getLessonOptions(state.config, lang).map(story => ({ id: story.id, title: story.title || story.reference }));
@@ -164,7 +149,7 @@ function LessonSettings({ lang, state, save }: EditorProps) {
   function submit() {
     if (custom && plan.some(storyId => !storyId || !options.some(option => option.id === storyId))) return;
     void op.perform(async () => {
-      await save({ lessonPlan: custom ? plan : null, lesson: null });
+      await save({ lessonPlan: custom ? plan : null });
       setEditing(false);
     }, t.saved);
   }
@@ -213,7 +198,7 @@ function LessonSettings({ lang, state, save }: EditorProps) {
                     ))}
                   </View>
                   <Text style={parentsStyles.eyebrow}>{t.days[activeDay]}</Text>
-                  <LessonStoryPicker key={activeDay} lang={lang} day={activeDay} items={options} value={plan[activeDay] ?? ''}
+                  <LessonStoryPicker key={activeDay} lang={lang} dayLabel={t.days[activeDay]} items={options} value={plan[activeDay] ?? ''}
                     onChange={storyId => setPlan(current => current.map((id, index) => index === activeDay ? storyId : id))} />
                 </>
               ) : <Text style={parentsStyles.body}>{t.lessonPlanHelp}</Text>}
@@ -237,8 +222,8 @@ function dateForWeekday(day: number) {
 
 const storiesPerPage = 4;
 
-function LessonStoryPicker({ lang, day, value, items, onChange }: {
-  lang: Lang; day: number; value: string; items: { id: string; title: string }[]; onChange: (id: string) => void;
+export function LessonStoryPicker({ lang, dayLabel, value, items, onChange }: {
+  lang: Lang; dayLabel: string; value: string; items: { id: string; title: string }[]; onChange: (id: string) => void;
 }) {
   const t = parentsLabels[lang];
   const [open, setOpen] = useState(false);
@@ -257,7 +242,7 @@ function LessonStoryPicker({ lang, day, value, items, onChange }: {
 
   return (
     <>
-      <Disclosure label={items[selectedIndex]?.title ?? t.chooseStory} expanded={open} onPress={() => {
+      <Disclosure label={t.chooseStory} description={items[selectedIndex]?.title} expanded={open} onPress={() => {
         setQuery('');
         setPage(Math.floor(Math.max(0, selectedIndex) / storiesPerPage));
         setOpen(true);
@@ -269,7 +254,7 @@ function LessonStoryPicker({ lang, day, value, items, onChange }: {
             <SafeAreaView edges={['bottom', 'left', 'right']} accessibilityViewIsModal aria-modal style={storyPickerStyles.sheet}>
               <View style={storyPickerStyles.header}>
                 <View style={storyPickerStyles.heading}>
-                  <Text style={parentsStyles.eyebrow}>{t.days[day]}</Text>
+                  <Text style={parentsStyles.eyebrow}>{dayLabel}</Text>
                   <Text accessibilityRole="header" style={parentsStyles.title}>{t.chooseStory}</Text>
                 </View>
                 <StoryPickerButton icon="close" label={t.closeStoryPicker} onPress={close} />
@@ -339,18 +324,20 @@ const storyPickerStyles = StyleSheet.create({
   pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
 });
 
-function ContentSettings({ lang, state, save }: EditorProps) {
+export function AllowedContentSettings({ lang, state, save }: EditorProps) {
   const t = parentsLabels[lang];
   const catalog = getParentsCatalog(lang);
   const [allowed, setAllowed] = useState(state.config.allowed ?? catalog.map(item => item.id));
+  const [bibleReading, setBibleReading] = useState(state.config.bibleReading === true);
   const [detail, setDetail] = useState(false);
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('parable');
   const op = useOperation(t.error);
   const visible = findCatalogMatches(catalog.filter(item => query.trim() || item.group === group), query);
-  const storyGroups = [
+  const groups = [
     { id: 'parable', title: strings[lang].categories.parable },
     { id: 'character', title: lang === 'ro' ? 'Învățături' : 'Teachings' },
+    { id: 'activities', title: t.activities },
   ];
 
   function groupChoice(groupId: string) {
@@ -370,14 +357,14 @@ function ContentSettings({ lang, state, save }: EditorProps) {
       op.setMessage(conflict === 'family' ? t.familyConflict : conflict === 'lesson' ? t.lessonConflict : t.taskConflict);
       return;
     }
-    void op.perform(() => save({ allowed: config.allowed }), t.saved);
+    void op.perform(() => save({ allowed: config.allowed, bibleReading }), t.saved);
   }
 
   return (
     <>
-      {storyGroups.map(({ id, title }) => {
+      {groups.map(({ id, title }) => {
         const { checked, toggle } = groupChoice(id);
-        return <Choice key={id} label={title} checked={checked} onPress={toggle} />;
+        return <Choice key={id} label={title} checked={checked} onPress={toggle} disabled={op.busy} />;
       })}
       <Disclosure label={t.specificContent} expanded={detail} onPress={() => setDetail(value => !value)} />
       {detail && (
@@ -385,7 +372,7 @@ function ContentSettings({ lang, state, save }: EditorProps) {
           <ParentInput label={t.search} value={query} onChangeText={setQuery} />
           {!query.trim() && (
             <View style={parentsStyles.choices}>
-              {[...storyGroups, { id: 'activities', title: t.activities }].map(({ id, title }) => (
+              {groups.map(({ id, title }) => (
                 <Choice key={id} label={title} checked={group === id} radio onPress={() => setGroup(id)} />
               ))}
             </View>
@@ -398,13 +385,14 @@ function ContentSettings({ lang, state, save }: EditorProps) {
           {!visible.length && <Text style={parentsStyles.body}>{t.noneFound}</Text>}
         </>
       )}
+      <ParentToggle label={t.allowBibleReading} checked={bibleReading} onChange={setBibleReading} disabled={op.busy} />
       <Feedback message={op.message} />
-      <PlushButton label={t.save} disabled={op.busy} onPress={submit} />
+      <PlushButton label={t.saveContent} disabled={op.busy} onPress={submit} />
     </>
   );
 }
 
-function CatalogPicker({ lang, label, value, items, onChange }: {
+export function CatalogPicker({ lang, label, value, items, onChange }: {
   lang: Lang; label: string; value: string; items: { id: string; title: string }[]; onChange: (id: string) => void;
 }) {
   const t = parentsLabels[lang];
@@ -446,102 +434,112 @@ function readLimit(value: string) {
   return /^\d+$/.test(value) && minutes > 0 && minutes <= 1440 ? minutes : null;
 }
 
-function ScheduleFields({ lang, draft, onChange }: { lang: Lang; draft: ScheduleDraft; onChange: (draft: ScheduleDraft) => void }) {
+const minutePresets = ['5', '15', '30'];
+const weekdayDays = [1, 2, 3, 4, 5];
+type LimitDraft = { choice: string; custom: string };
+
+function limitDraft(minutes: number): LimitDraft {
+  const value = String(minutes);
+  return { choice: minutePresets.includes(value) ? value : 'custom', custom: value };
+}
+
+function DailyLimit({ lang, draft, onChange, disabled }: {
+  lang: Lang; draft: LimitDraft; onChange: (draft: LimitDraft) => void; disabled: boolean;
+}) {
   const t = parentsLabels[lang];
+  const presets = minutePresets.map(value => ({ value, label: `${value} min` }));
+  const choices = [...presets, { value: 'custom', label: t.customLimit }];
   return (
     <>
-      <View style={parentsStyles.dayTabs}>
-        {allDaySchedule.days.map(day => (
-          <Pressable key={day} accessibilityRole="checkbox" accessibilityLabel={t.days[day]}
-            accessibilityState={{ checked: draft.days.includes(day) }}
-            onPress={() => onChange({ ...draft, days: draft.days.includes(day) ? draft.days.filter(id => id !== day) : [...draft.days, day] })}
-            style={[parentsStyles.dayTab, draft.days.includes(day) && parentsStyles.dayTabActive]}>
-            <Text style={[parentsStyles.dayTabText, draft.days.includes(day) && parentsStyles.dayTabTextActive]}>{t.dayShort[day]}</Text>
-          </Pressable>
+      <Text accessibilityRole="header" style={parentsStyles.subtitle}>{t.useBudget}</Text>
+      <View accessibilityRole="radiogroup" style={parentsStyles.choices}>
+        {choices.map(({ value, label }) => (
+          <Choice key={value} label={label} radio checked={draft.choice === value} disabled={disabled}
+            onPress={() => onChange({ ...draft, choice: value })} />
         ))}
       </View>
+      {draft.choice === 'custom' && (
+        <ParentInput label={t.minutes} keyboardType="number-pad" value={draft.custom} maxLength={4} editable={!disabled}
+          onChangeText={custom => onChange({ ...draft, custom })} />
+      )}
+    </>
+  );
+}
+
+function scheduleDaysLabel(days: number[], lang: Lang) {
+  const t = parentsLabels[lang];
+  if (days.length === 7) return t.everyDay;
+  if (days.length === weekdayDays.length && weekdayDays.every(day => days.includes(day))) return t.weekdays;
+  const names = [1, 2, 3, 4, 5, 6, 0].filter(day => days.includes(day)).map(day => t.days[day]);
+  return names.length ? names.join(', ') : t.noDays;
+}
+
+function ScheduleFields({ lang, draft, onChange }: { lang: Lang; draft: ScheduleDraft; onChange: (draft: ScheduleDraft) => void }) {
+  const t = parentsLabels[lang];
+  const [chooseDays, setChooseDays] = useState(false);
+  const daysLabel = scheduleDaysLabel(draft.days, lang);
+  return (
+    <>
       <View style={parentsStyles.choices}>
         <View style={parentsStyles.timeField}><ParentInput label={t.from} value={draft.start} onChangeText={start => onChange({ ...draft, start })} maxLength={5} /></View>
         <View style={parentsStyles.timeField}><ParentInput label={t.until} value={draft.end} onChangeText={end => onChange({ ...draft, end })} maxLength={5} /></View>
       </View>
       <Text style={parentsStyles.body}>{t.scheduleHelp}</Text>
+      <Disclosure label={t.chooseDays} description={daysLabel} expanded={chooseDays}
+        onPress={() => setChooseDays(value => !value)} />
+      {chooseDays && (
+        <>
+          <View accessibilityRole="radiogroup" style={parentsStyles.choices}>
+            <Choice label={t.everyDay} radio checked={draft.days.length === 7}
+              onPress={() => onChange({ ...draft, days: allDaySchedule.days })} />
+            <Choice label={t.weekdays} radio checked={daysLabel === t.weekdays}
+              onPress={() => onChange({ ...draft, days: weekdayDays })} />
+          </View>
+          <View style={parentsStyles.dayTabs}>
+            {allDaySchedule.days.map(day => (
+              <Pressable key={day} accessibilityRole="checkbox" accessibilityLabel={t.days[day]}
+                accessibilityState={{ checked: draft.days.includes(day) }}
+                onPress={() => onChange({ ...draft, days: draft.days.includes(day) ? draft.days.filter(id => id !== day) : [...draft.days, day] })}
+                style={[parentsStyles.dayTab, draft.days.includes(day) && parentsStyles.dayTabActive]}>
+                <Text style={[parentsStyles.dayTabText, draft.days.includes(day) && parentsStyles.dayTabTextActive]}>{t.dayShort[day]}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
     </>
   );
 }
 
-export function TimeSettings({ lang, state, save, token, page, onPage, externalSetup, onExternalSetup, updateProgress }: EditorProps & {
+export function TimeSettings({ lang, state, save, token, externalSetup, onExternalSetup, updateProgress }: EditorProps & {
   token: string | null;
-  page: 'tova' | 'external';
-  onPage: (page: 'tova' | 'external') => void;
-  externalSetup: boolean;
-  onExternalSetup: (setup: boolean) => void;
+  externalSetup: boolean | null;
+  onExternalSetup: (setup: boolean | null) => void;
   updateProgress: (action: ParentsProgressAction) => Promise<void>;
 }) {
-  const t = parentsLabels[lang];
   return (
-    <>
-      <ParentTabs value={page} onChange={onPage}
-        tabs={[{ value: 'tova', label: t.tovaTime }, { value: 'external', label: t.external }]} />
-      {page === 'tova'
-        ? <TovaTime lang={lang} state={state} save={save} />
-        : token && parentsAndroid
-          ? <ExternalTime lang={lang} state={state} save={save} token={token} updateProgress={updateProgress}
-            setup={externalSetup} onSetup={onExternalSetup} />
-          : <Text style={parentsStyles.body}>{t.androidOnly}</Text>}
-    </>
-  );
-}
-
-function TovaTime({ lang, state, save }: EditorProps) {
-  const t = parentsLabels[lang];
-  const { config } = state;
-  const [useSchedule, setUseSchedule] = useState(!!config.tova.schedule);
-  const [useLimit, setUseLimit] = useState(config.tova.minutes !== null);
-  const [schedule, setSchedule] = useState(() => scheduleDraft(config.tova.schedule ?? allDaySchedule));
-  const [limit, setLimit] = useState(String(config.tova.minutes ?? initialDailyMinutes));
-  const op = useOperation(t.error);
-
-  function submit() {
-    const nextSchedule = useSchedule ? readSchedule(schedule) : null;
-    const minutes = useLimit ? readLimit(limit) : null;
-    if ((useSchedule && !nextSchedule) || (useLimit && minutes === null)) {
-      op.setMessage(t.ruleInvalid);
-      return;
-    }
-    void op.perform(() => save({ tova: { schedule: nextSchedule, minutes } }), t.saved);
-  }
-
-  return (
-    <>
-      <View style={parentsStyles.highlightCard}>
-        <Text style={parentsStyles.eyebrow}>{t.timeTitle}</Text>
-        <Text style={parentsStyles.body}>{t.timeIntro}</Text>
-      </View>
-      <ParentToggle label={t.useBudget} checked={useLimit} onChange={setUseLimit} />
-      {useLimit && <ParentInput label={t.minutes} keyboardType="number-pad" value={limit} onChangeText={setLimit} maxLength={4} />}
-      <ParentToggle label={t.schedule} checked={useSchedule} onChange={setUseSchedule} />
-      {useSchedule && <ScheduleFields lang={lang} draft={schedule} onChange={setSchedule} />}
-      <Text style={parentsStyles.body}>{t.tovaHelp}</Text>
-      <Feedback message={op.message} />
-      <PlushButton label={t.save} disabled={op.busy} onPress={submit} />
-    </>
+    token && parentsAndroid
+      ? <ExternalTime lang={lang} state={state} save={save} token={token} updateProgress={updateProgress}
+          setup={externalSetup} onSetup={onExternalSetup} />
+      : <Text style={parentsStyles.body}>{parentsLabels[lang].androidOnly}</Text>
   );
 }
 
 function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress }: EditorProps & {
   token: string; updateProgress: (action: ParentsProgressAction) => Promise<void>;
-  setup: boolean; onSetup: (setup: boolean) => void;
+  setup: boolean | null; onSetup: (setup: boolean | null) => void;
 }) {
   const t = parentsLabels[lang];
   const { config } = state;
   const android = parentsAndroid!;
-  const [enabled, setEnabled] = useState(!!config.external || setup);
+  const enabled = setup ?? !!config.external;
   const [selected, setSelected] = useState(config.external?.packages ?? []);
   const [schedule, setSchedule] = useState(() => scheduleDraft(config.external?.schedule ?? allDaySchedule));
-  const [limit, setLimit] = useState(String(config.external?.minutes ?? initialDailyMinutes));
-  const [task, setTask] = useState<ParentsTask>(
-    config.external?.task.kind === 'family' ? { kind: 'moment' } : config.external?.task ?? { kind: 'moment' }
-  );
+  const [limit, setLimit] = useState(() => limitDraft(config.external?.minutes ?? initialDailyMinutes));
+  const [task, setTask] = useState<ParentsTask>(config.external?.task ?? { kind: 'moment' });
+  const taskKinds: ParentsTask['kind'][] = ['moment', 'activity'];
+  const savedKind = config.external?.task.kind;
+  if (savedKind === 'family' || savedKind === 'manual') taskKinds.push(savedKind);
   const [apps, setApps] = useState<{ id: string; label: string }[]>([]);
   const [permissions, setPermissions] = useState<{ usageAccess: boolean; overlayAccess: boolean } | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -549,12 +547,13 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
   const [report, setReport] = useState<ParentsUsage | null>(null);
   const [chooseApps, setChooseApps] = useState(false);
   const [query, setQuery] = useState('');
-  const [advanced, setAdvanced] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [manage, setManage] = useState(false);
   const op = useOperation(t.error);
   const activities = getParentsCatalog(lang).filter(item => item.id !== 'mood' && isAllowed(config, item.id));
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     setLoadError(false);
     Promise.all([android.getParentsApps(token), android.getShieldState()]).then(([list, shield]) => {
@@ -563,15 +562,20 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
       setPermissions(shield);
     }, () => { if (active) setLoadError(true); });
     return () => { active = false; };
-  }, [android, token, retry]);
+  }, [android, token, enabled, retry]);
 
   function submit() {
     let external: ExternalRule | null = null;
     if (enabled) {
       const window = readSchedule(schedule);
-      const minutes = readLimit(limit);
-      if (!window || minutes === null) {
-        op.setMessage(t.ruleInvalid);
+      const minutes = readLimit(limit.choice === 'custom' ? limit.custom : limit.choice);
+      if (minutes === null) {
+        op.setMessage(t.limitInvalid);
+        return;
+      }
+      if (!window) {
+        setScheduleOpen(true);
+        op.setMessage(t.scheduleInvalid);
         return;
       }
       if (!selected.length || (task.kind === 'manual' && !task.title?.trim()) ||
@@ -586,7 +590,10 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
       op.setMessage(t.taskConflict);
       return;
     }
-    void op.perform(async () => { await save({ external }); setReport(null); }, t.saved);
+    void op.perform(async () => {
+      await save({ external });
+      setReport(null);
+    }, t.saved);
   }
 
   const appChoices = [...apps, ...selected.filter(id => !apps.some(app => app.id === id)).map(id => ({ id, label: id }))];
@@ -600,11 +607,8 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
 
   return (
     <>
-      {loadError && <PlushButton label={t.retry} tone="moss" onPress={() => setRetry(value => value + 1)} />}
-      <ParentToggle label={t.enableRule} checked={enabled} onChange={value => {
-        setEnabled(value);
-        onSetup(value);
-      }} />
+      <ParentToggle label={t.enableRule} checked={enabled} onChange={onSetup} disabled={op.busy} />
+      {enabled && loadError && <PlushButton label={t.retry} tone="moss" onPress={() => setRetry(value => value + 1)} />}
       {enabled && needsPermissions && (
         <>
           {permissionAction ? (
@@ -619,7 +623,7 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
       )}
       {enabled && !needsPermissions && (
         <>
-          <Disclosure label={selected.length ? t.pickApps + ' (' + selected.length + ')' : t.pickApps}
+          <Disclosure label={t.pickApps} description={selected.length ? t.appsSelected.replace('{n}', String(selected.length)) : undefined}
             expanded={chooseApps} onPress={() => setChooseApps(value => !value)} />
           {chooseApps && (
             <>
@@ -632,36 +636,32 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
               {!visibleApps.length && <Text style={parentsStyles.body}>{appChoices.length ? t.noneFound : t.appsNone}</Text>}
             </>
           )}
-          <ParentInput label={t.minutes} keyboardType="number-pad" value={limit} onChangeText={setLimit} maxLength={4} />
-          {!advanced && <Text style={parentsStyles.body}>{task.kind === 'moment' &&
-            schedule.days.length === 7 && schedule.start === schedule.end ? t.defaultRule : t[task.kind]}</Text>}
-          <Disclosure label={t.moreOptions} expanded={advanced} onPress={() => setAdvanced(value => !value)} />
-          {advanced && (
-            <>
-              <Text accessibilityRole="header" style={parentsStyles.subtitle}>{t.schedule}</Text>
-              <ScheduleFields lang={lang} draft={schedule} onChange={setSchedule} />
-              <Text accessibilityRole="header" style={parentsStyles.subtitle}>{t.task}</Text>
-              {(['moment', 'activity', 'manual'] as const).map(kind => (
-                <Choice key={kind} label={t[kind]} checked={task.kind === kind} radio onPress={() => setTask({ kind })} />
-              ))}
-              {task.kind === 'activity' && <CatalogPicker lang={lang} label={t.chooseActivity} value={task.activityId ?? ''}
-                items={activities} onChange={activityId => setTask({ kind: 'activity', activityId })} />}
-              {task.kind === 'manual' && <ParentInput label={t.taskTitle} value={task.title ?? ''} maxLength={120}
-                onChangeText={title => setTask({ kind: 'manual', title })} />}
-            </>
-          )}
+          <DailyLimit lang={lang} draft={limit} onChange={setLimit} disabled={op.busy} />
+          <Text accessibilityRole="header" style={parentsStyles.subtitle}>{t.task}</Text>
+          <Text style={parentsStyles.body}>{t.afterLimitHelp}</Text>
+          {taskKinds.map(kind => (
+            <Choice key={kind} label={t[kind]} checked={task.kind === kind} radio onPress={() => setTask({ kind })} />
+          ))}
+          {task.kind === 'activity' && <CatalogPicker lang={lang} label={t.chooseActivity} value={task.activityId ?? ''}
+            items={activities} onChange={activityId => setTask({ kind: 'activity', activityId })} />}
+          {task.kind === 'manual' && <ParentInput label={t.taskTitle} value={task.title ?? ''} maxLength={120}
+            onChangeText={title => setTask({ kind: 'manual', title })} />}
+          <Disclosure label={t.schedule} description={
+            schedule.days.length === 7 && schedule.start === schedule.end ? t.anyTime : scheduleDaysLabel(schedule.days, lang)
+          } expanded={scheduleOpen} onPress={() => setScheduleOpen(value => !value)} />
+          {scheduleOpen && <ScheduleFields lang={lang} draft={schedule} onChange={setSchedule} />}
         </>
       )}
       <Feedback message={op.message} />
       {(config.external || enabled) && !needsPermissions &&
-        <PlushButton label={t.save} onPress={submit} disabled={op.busy || (enabled && !selected.length)} />}
+        <PlushButton label={t.saveAppLimits} onPress={submit} disabled={op.busy || (enabled && !selected.length)} />}
       {config.external && (
         <>
           <View style={detailStyles.divider} />
           <Text style={parentsStyles.body}>{externalStatusLabel(state.externalStatus, lang)}</Text>
           {state.externalStatus === 'allowed' &&
             <Text style={parentsStyles.body}>{t.externalRemaining} · {Math.ceil(state.externalRemaining / 60_000)}</Text>}
-          {!state.externalTaskDone && config.external.task.kind === 'manual' && (
+          {state.externalStatus === 'task' && (config.external.task.kind === 'manual' || config.external.task.kind === 'family') && (
             <PlushButton label={t.confirm}
               disabled={op.busy} onPress={() => void op.perform(() => updateProgress('confirm'), t.saved)} />
           )}
@@ -687,7 +687,7 @@ export function externalStatusLabel(status: ParentsChildState['externalStatus'],
   return status === 'off' ? '' : parentsLabels[lang][status === 'task' ? 'waiting' : status];
 }
 
-function UsageReport({ report, lang }: { report: ParentsUsage; lang: Lang }) {
+export function UsageReport({ report, lang }: { report: ParentsUsage; lang: Lang }) {
   const t = parentsLabels[lang];
   if (report.status !== 'ok') return <Text style={parentsStyles.body}>{report.status === 'permission' ? t.usageDenied : t.usageUnavailable}</Text>;
   return (
@@ -719,6 +719,7 @@ export const parentsStyles = StyleSheet.create({
   title: { color: '#253c30', fontFamily: fonts.semibold, fontSize: 24, lineHeight: 28 },
   subtitle: { color: '#293f32', fontFamily: fonts.semibold, fontSize: 18, lineHeight: 23 },
   body: { color: '#46564a', fontFamily: fonts.medium, fontSize: 15, lineHeight: 20 },
+  caption: { color: '#46564a', fontFamily: fonts.medium, fontSize: 14, lineHeight: 18 },
   eyebrow: { color: '#4c664d', fontFamily: fonts.semibold, fontSize: 13, lineHeight: 17 },
   reading: { color: '#293f32', fontFamily: fonts.regular, fontSize: 19, lineHeight: 28 },
   field: { gap: 5 },
@@ -729,12 +730,14 @@ export const parentsStyles = StyleSheet.create({
   },
   multiline: { minHeight: 86, textAlignVertical: 'top' },
   timeField: { flexGrow: 1, flexBasis: 110 },
+  hidden: { display: 'none' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   segmented: { gap: 8 },
   disclosure: {
     minHeight: 48, paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', gap: 10,
     alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#f3f4ed', borderColor: '#dde3d8', borderWidth: 1, borderRadius: 13,
   },
+  disclosureCopy: { flex: 1 },
   choice: {
     minHeight: 46, flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11,
     paddingVertical: 8, backgroundColor: '#f3f4ed', borderRadius: 13, borderWidth: 1, borderColor: '#dde3d8',

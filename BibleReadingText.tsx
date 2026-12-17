@@ -4,19 +4,34 @@ import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 
 import { formatBibleReference, type BibleFragment, type BibleReading } from './bible';
 import { strings, type Lang } from './i18n';
 
-export default function BibleReadingText({ readings, lang, editionLang, chapterIndex, textSize, onChapterChange, onRetry, canSave, onSave, onFullChapterRead }: {
-  readings: BibleReading[];
+type Summary = { title: string; paragraphs: readonly string[] };
+
+export type BibleReadingTextProps = {
   lang: Lang;
   editionLang: Lang;
-  chapterIndex: number | null;
   textSize: number;
-  onChapterChange: (index: number | null) => Promise<void>;
-  onRetry: () => Promise<void>;
   canSave: boolean;
   onSave: (fragment: BibleFragment, note: string) => Promise<void>;
-  onFullChapterRead: () => Promise<void>;
   dom?: import('expo/dom').DOMProps;
-}) {
+} & ({
+  readings: BibleReading[];
+  chapterIndex: number | null;
+  onChapterChange: (index: number | null) => Promise<void>;
+  onRetry: () => Promise<void>;
+  onFullChapterRead: (index: number) => Promise<void>;
+  summary?: never;
+} | {
+  summary: Summary;
+  readings?: never;
+  chapterIndex?: never;
+  onChapterChange?: never;
+  onRetry?: never;
+  onFullChapterRead?: never;
+});
+
+const noReadings: BibleReading[] = [];
+
+export default function BibleReadingText({ readings = noReadings, lang, editionLang, chapterIndex = null, textSize, onChapterChange, onRetry, canSave, onSave, onFullChapterRead, summary }: BibleReadingTextProps) {
   const t = strings[lang];
   const scroll = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
@@ -31,17 +46,22 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
   const fullChapterLoaded = visible.some(({ passage, verses }) =>
     (chapterIndex !== null || passage.firstVerse === undefined) && Boolean(verses?.length),
   );
-  const recordFullChapter = useEffectEvent(onFullChapterRead);
+  const recordFullChapter = useEffectEvent((index: number) => onFullChapterRead?.(index));
 
   // A chapter counts as read once it has been scrolled to the end, or right away when it fits on screen.
   useEffect(() => {
     const viewport = scroll.current;
     if (!fullChapterLoaded || !viewport) return;
-    let recorded = false;
+    const remaining = new Set(viewport.querySelectorAll<HTMLElement>('[data-full-chapter]'));
     function checkEnd() {
-      if (recorded || !viewport || viewport.scrollTop + viewport.clientHeight < viewport.scrollHeight - 24) return;
-      recorded = true;
-      void recordFullChapter();
+      if (!viewport || !remaining.size) return;
+      const bounds = viewport.getBoundingClientRect();
+      for (const section of remaining) {
+        const bottom = section.getBoundingClientRect().bottom;
+        if (bottom < bounds.top || bottom > bounds.bottom + 24) continue;
+        remaining.delete(section);
+        void recordFullChapter(Number(section.dataset.fullChapter));
+      }
     }
     const frame = requestAnimationFrame(checkEnd);
     viewport.addEventListener('scroll', checkEnd, { passive: true });
@@ -49,19 +69,19 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
       cancelAnimationFrame(frame);
       viewport.removeEventListener('scroll', checkEnd);
     };
-  }, [fullChapterLoaded, chapterIndex]);
+  }, [fullChapterLoaded, chapterIndex, readings, textSize]);
 
   useEffect(() => {
     if (!canSave) return;
     function updateSelection() {
       const current = document.getSelection();
-      const fragment = current && scroll.current ? readSelection(current, scroll.current, readings) : null;
+      const fragment = current && scroll.current ? readSelection(current, scroll.current, readings, summary?.title) : null;
       setSelection(fragment);
       if (fragment) setStatus(current => current === 'saved' ? 'idle' : current);
     }
     document.addEventListener('selectionchange', updateSelection);
     return () => document.removeEventListener('selectionchange', updateSelection);
-  }, [canSave, readings]);
+  }, [canSave, readings, summary?.title]);
 
   useEffect(() => {
     if (chapterIndex === null) {
@@ -84,7 +104,7 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
   function openChapter(index: number) {
     previousScroll.current = scroll.current?.scrollTop ?? 0;
     document.getSelection()?.removeAllRanges();
-    void onChapterChange(index);
+    void onChapterChange?.(index);
   }
 
   function prepareSave() {
@@ -117,7 +137,7 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
   }
 
   return (
-    <div className={chapterIndex === null ? 'bible-reader' : 'bible-reader bible-reader-chapter'} lang={lang}
+    <div className={summary ? 'bible-reader summary-reader' : chapterIndex !== null ? 'bible-reader bible-reader-chapter' : 'bible-reader'} lang={lang}
       style={{ '--reader-size': `${textSize}px` } as CSSProperties}>
       <style>{readerStyles + (process.env.EXPO_DOM_HOST_OS ? nativeViewportStyles : '')}</style>
       <div className="reader-surface" inert={Boolean(draft)}>
@@ -126,6 +146,19 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
         )}
         <div className="reader-scroll" ref={scroll}>
           <main className={`reader-page${chapterPage ? ' reader-page-chapter' : ''}`}>
+            {summary && (
+              <section className="reader-passage">
+                <h1>{summary.title}</h1>
+                <p className="reader-hint">{t.selectBibleText}</p>
+                <div data-reading="summary">
+                  {summary.paragraphs.map((paragraph, index) => (
+                    <p key={index} data-verse={index} className="reader-verse reader-summary-paragraph">
+                      <span className="reader-verse-text">{paragraph}</span>
+                    </p>
+                  ))}
+                </div>
+              </section>
+            )}
             {visible.map(({ passage, verses }, index) => {
               const { bookName, chapter, firstVerse, lastVerse } = passage;
               const isChapter = chapterIndex !== null || firstVerse === undefined;
@@ -133,7 +166,8 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
                 : formatBibleReference(bookName, chapter, firstVerse, lastVerse);
               const displayed = isChapter ? verses : verses?.filter(v => v.number >= firstVerse && v.number <= (lastVerse ?? firstVerse));
               return (
-                <section key={reference} className="reader-passage">
+                <section key={reference} className="reader-passage"
+                  data-full-chapter={isChapter && displayed?.length ? chapterIndex ?? index : undefined}>
                   {chapterIndex === null && <h1>{reference}</h1>}
                   {displayed?.length ? (
                     <>
@@ -159,7 +193,7 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
                   ) : (
                     <>
                       <p className="reader-hint" role="status">{t.bibleLoadError}</p>
-                      <button className="reader-link" onClick={() => void onRetry()}>{t.retryBible}</button>
+                      <button className="reader-link" onClick={() => void onRetry?.()}>{t.retryBible}</button>
                     </>
                   )}
                 </section>
@@ -203,7 +237,7 @@ export default function BibleReadingText({ readings, lang, editionLang, chapterI
   );
 }
 
-function readSelection(selection: Selection, reader: HTMLElement, readings: BibleReading[]): BibleFragment | null {
+function readSelection(selection: Selection, reader: HTMLElement, readings: BibleReading[], summaryTitle?: string): BibleFragment | null {
   if (selection.isCollapsed || !selection.rangeCount) return null;
   const range = selection.getRangeAt(0);
   if (!reader.contains(range.startContainer) || !reader.contains(range.endContainer)) return null;
@@ -211,7 +245,6 @@ function readSelection(selection: Selection, reader: HTMLElement, readings: Bibl
   const end = range.endContainer.parentElement?.closest<HTMLElement>('[data-reading]');
   if (!start || start !== end) return null;
 
-  const { passage } = readings[Number(start.dataset.reading)];
   const fragments: { verse: number; text: string }[] = [];
   for (const element of start.querySelectorAll<HTMLElement>('[data-verse]')) {
     const text = element.querySelector('.reader-verse-text')?.firstChild;
@@ -222,6 +255,10 @@ function readSelection(selection: Selection, reader: HTMLElement, readings: Bibl
     if (excerpt) fragments.push({ verse: Number(element.dataset.verse), text: excerpt });
   }
   if (!fragments.length) return null;
+  if (summaryTitle && start.dataset.reading === 'summary') {
+    return { reference: summaryTitle, text: fragments.map(fragment => fragment.text).join('\n\n') };
+  }
+  const { passage } = readings[Number(start.dataset.reading)];
   return {
     reference: formatBibleReference(passage.bookName, passage.chapter, fragments[0].verse, fragments.at(-1)?.verse),
     text: fragments.map(fragment => fragment.text).join('\n'),
@@ -229,6 +266,13 @@ function readSelection(selection: Selection, reader: HTMLElement, readings: Bibl
 }
 
 const readerStyles = `
+.summary-reader .reader-page { padding: 0 12px; }
+.summary-reader .reader-passage { background: transparent; padding: 0; border: 0; box-shadow: none; }
+.summary-reader .reader-passage h1 { font: bold 1.24rem/1.2 Georgia, serif; text-align: center; color: #543821; }
+.summary-reader .reader-hint { width: fit-content; margin: 0 auto 6px; border-radius: 6px; color: #3e533f; background: #e6e9d8; padding: 2px 7px; font-size: .79rem; text-align: center; }
+.summary-reader .reader-summary-paragraph { color: #251e17; line-height: 1.38; padding: .45rem 0; }
+.summary-reader .reader-actions { margin: 0 5px; padding: 4px 9px; font-size: .84rem; }
+.summary-reader .reader-shade { padding: 0; border-radius: 12px; }
 .bible-reader { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; color: #382e23; font: 1rem/1.5 Baloo2_400Regular, system-ui, sans-serif; }
 .bible-reader *, .bible-reader *::before, .bible-reader *::after { box-sizing: border-box; }
 .reader-surface { display: flex; flex-direction: column; flex: 1; min-height: 0; }
@@ -256,6 +300,7 @@ const readerStyles = `
 .reader-passage-footer .reader-hint { margin: 0; }
 .reader-verse { position: relative; margin: 0; padding: .55rem .25rem .55rem 2rem; border-radius: .6rem; font: var(--reader-size, 1.25rem)/1.6 Georgia, serif; white-space: pre-line; overflow-wrap: break-word; }
 .reader-verse.focused { background: #f3ead4; scroll-margin-top: .6rem; }
+.reader-summary-paragraph { padding-left: 0; }
 .reader-number { position: absolute; top: .85rem; left: 0; min-width: 23px; padding: .28rem .3rem; text-align: center; border-radius: 20px; color: #705331; background: #f1e4cb; font: 600 .75rem/1 Baloo2_600SemiBold, system-ui, sans-serif; user-select: none; }
 .reader-verse-text { user-select: text; -webkit-user-select: text; }
 .reader-verse-text::selection { color: #232c20; background: #d3dfbb; }

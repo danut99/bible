@@ -27,6 +27,7 @@ import kotlin.math.roundToInt
 class TovaBibleReaderModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("TovaBibleReader")
+    Constant("supportsUnnumberedParagraphs") { true }
 
     View(TovaBibleTextView::class) {
       Events("onSaveSelection", "onContentHeight", "onReachEnd")
@@ -35,6 +36,7 @@ class TovaBibleReaderModule : Module() {
       Prop("focusThrough") { view: TovaBibleTextView, verse: Int -> view.focusThrough = verse }
       Prop("saveLabel") { view: TovaBibleTextView, label: String -> view.saveLabel = label }
       Prop("textSize") { view: TovaBibleTextView, size: Float -> view.setReadingTextSize(size) }
+      Prop("showVerseNumbers") { view: TovaBibleTextView, show: Boolean -> view.showVerseNumbers = show }
       OnViewDidUpdateProps { view: TovaBibleTextView -> view.updateText() }
     }
   }
@@ -51,6 +53,7 @@ internal class TovaBibleTextView(context: Context, appContext: AppContext) : Exp
   var focusVerse = 0
   var focusThrough = 0
   var saveLabel = "Save"
+  var showVerseNumbers = true
   private val onSaveSelection by EventDispatcher()
   private val onContentHeight by EventDispatcher()
   private val onReachEnd by EventDispatcher()
@@ -61,6 +64,7 @@ internal class TovaBibleTextView(context: Context, appContext: AppContext) : Exp
   private var renderedVerses = emptyList<ReaderVerse>()
   private var renderedFocus = 0
   private var renderedFocusThrough = 0
+  private var renderedVerseNumbers = true
   private val scrollView = ScrollView(context)
   private val readingView = TextView(context).apply {
     textSize = 20f
@@ -108,21 +112,26 @@ internal class TovaBibleTextView(context: Context, appContext: AppContext) : Exp
   }
 
   fun updateText() {
-    if (renderedVerses == verses && renderedFocus == focusVerse && renderedFocusThrough == focusThrough) return
+    if (renderedVerses == verses && renderedFocus == focusVerse &&
+      renderedFocusThrough == focusThrough && renderedVerseNumbers == showVerseNumbers
+    ) return
     renderedVerses = verses
     renderedFocus = focusVerse
     renderedFocusThrough = focusThrough
+    renderedVerseNumbers = showVerseNumbers
     reachedEnd = false
 
     val text = SpannableStringBuilder()
     ranges = verses.map { verse ->
       if (text.isNotEmpty()) text.append("\n\n")
-      val labelStart = text.length
-      text.append(verse.number.toString())
-      val labelEnd = text.length
-      text.setSpan(RelativeSizeSpan(0.7f), labelStart, labelEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-      text.setSpan(ForegroundColorSpan(Color.rgb(119, 90, 57)), labelStart, labelEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-      text.append("  ")
+      if (showVerseNumbers) {
+        val labelStart = text.length
+        text.append(verse.number.toString())
+        val labelEnd = text.length
+        text.setSpan(RelativeSizeSpan(0.7f), labelStart, labelEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.setSpan(ForegroundColorSpan(Color.rgb(119, 90, 57)), labelStart, labelEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.append("  ")
+      }
       val start = text.length
       text.append(verse.text)
       if (focusVerse > 0 && verse.number in focusVerse..focusThrough && start < text.length) {
@@ -165,7 +174,7 @@ internal class TovaBibleTextView(context: Context, appContext: AppContext) : Exp
     onSaveSelection(mapOf(
       "firstVerse" to fragments.first().first,
       "lastVerse" to fragments.last().first,
-      "text" to fragments.joinToString("\n") { it.second },
+      "text" to fragments.joinToString(if (showVerseNumbers) "\n" else "\n\n") { it.second },
     ))
   }
 

@@ -1,23 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { getDateKey } from './daily';
-import { defaultParentsConfig, defaultParentsState, getLessonToday, inSchedule, type DailyLesson, type ParentsChildState, type ParentsConfig } from './parents';
+import { familyActionKey, familyDayOn, recordFamilyProgress, type FamilyAction, type FamilyPlanDay, type FamilyProgress } from './familyPlan';
+import { defaultParentsConfig, defaultParentsState, getLessonToday, type DailyLesson, type ParentsChildState, type ParentsConfig } from './parents';
 import { parentsAndroid, type ParentsProgressAction } from './tovaAndroid';
 
 const previewKey = 'tova.parents-preview.v1';
 
-function previewState(config: ParentsConfig, active: boolean, used: number): ParentsChildState {
-  if (!active) return { ...defaultParentsState, config };
-  const available = !config.tova.schedule || inSchedule(config.tova.schedule, new Date());
-  const remaining = config.tova.minutes === null ? null : Math.max(0, config.tova.minutes * 60_000 - used);
-  return {
-    ...defaultParentsState,
-    config,
-    protected: true,
-    tovaRemaining: remaining,
-    tovaStatus: !available ? 'outside' : remaining === 0 ? 'exhausted' : 'allowed',
-  };
+function previewState(config: ParentsConfig, active: boolean, familyProgress: FamilyProgress): ParentsChildState {
+  return { ...defaultParentsState, config, familyProgress, protected: active };
 }
 
 export function useParents(preview: boolean) {
@@ -26,9 +17,8 @@ export function useParents(preview: boolean) {
   const [ready, setReady] = useState(!enabled);
   const version = useRef(0);
   const latest = useRef(state);
-  const previewTime = useRef({ day: '', used: 0, last: 0 });
+  const previewFamilyProgress = useRef<FamilyProgress>({});
   const previewMode = useRef(false);
-  const childUsage = useRef(false);
   const previewWrites = useRef(Promise.resolve());
 
   const accept = useCallback((next: ParentsChildState) => {
@@ -38,32 +28,28 @@ export function useParents(preview: boolean) {
     setReady(true);
   }, []);
 
-  const persistPreview = useCallback((config?: ParentsConfig) => {
+  const persistPreview = useCallback((config?: ParentsConfig, familyProgress?: FamilyProgress) => {
     const write = previewWrites.current.then(() => {
-      const { day, used } = previewTime.current;
       return AsyncStorage.setItem(previewKey, JSON.stringify({
-        config: config ?? latest.current.config, day, used, modeEnabled: previewMode.current,
+        config: config ?? latest.current.config, modeEnabled: previewMode.current,
+        familyProgress: familyProgress ?? previewFamilyProgress.current,
       }));
     });
     previewWrites.current = write.catch(() => undefined);
     return write;
   }, []);
 
-  const refresh = useCallback(() => {
+  const refresh = useCallback(async () => {
     const android = parentsAndroid;
     if (!android) return;
     const request = ++version.current;
-    android.getParentsChildState().then(raw => {
+    try {
+      const raw = await android.getParentsChildState();
       if (request === version.current) accept(JSON.parse(raw) as ParentsChildState);
-    }).catch(() => {
-      if (request === version.current) {
-        accept({ ...latest.current, tovaStatus: 'outside' });
-      }
-    });
+    } catch {
+      if (request === version.current) accept(latest.current);
+    }
   }, [accept]);
-
-  const tracking = state.protected && (state.config.external !== null || !!state.config.lesson ||
-    state.config.tova.minutes !== null || state.config.tova.schedule !== null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -78,49 +64,22 @@ export function useParents(preview: boolean) {
     AsyncStorage.getItem(previewKey).then(raw => {
       if (!active) return;
       if (!raw) { accept(defaultParentsState); return; }
-      const { config, day, used, modeEnabled } = JSON.parse(raw) as { config: ParentsConfig; day: string; used: number; modeEnabled?: boolean };
+      const { config, modeEnabled, familyProgress } = JSON.parse(raw) as {
+        config: ParentsConfig; modeEnabled?: boolean; familyProgress?: FamilyProgress;
+      };
       previewMode.current = modeEnabled === true;
-      const today = getDateKey(new Date());
-      previewTime.current = { day: today, used: day === today ? used : 0, last: Date.now() };
-      accept(previewState({ ...defaultParentsConfig, ...config }, previewMode.current, previewTime.current.used));
+      previewFamilyProgress.current = familyProgress ?? {};
+      accept(previewState({ ...defaultParentsConfig, ...config }, previewMode.current, previewFamilyProgress.current));
     }).catch(() => { if (active) accept(defaultParentsState); });
     return () => { active = false; };
   }, [accept, enabled, refresh]);
 
+  const hasExternalRule = state.protected && state.config.external !== null;
   useEffect(() => {
-    if (!tracking) return;
-    if (parentsAndroid) {
-      const interval = setInterval(() => { if (AppState.currentState === 'active') refresh(); }, 1_500);
-      return () => clearInterval(interval);
-    }
-    const timer = setInterval(() => {
-      if (!previewMode.current) return;
-      const now = new Date();
-      const time = previewTime.current;
-      const today = getDateKey(now);
-      if (today !== time.day) {
-        time.day = today;
-        time.used = 0;
-      }
-      const current = latest.current;
-      const continuous = time.last > 0 && now.getTime() - time.last < 3_000;
-      if (childUsage.current && continuous && (typeof document === 'undefined' || !document.hidden) &&
-        current.tovaStatus === 'allowed' && current.tovaRemaining !== null) {
-        time.used += now.getTime() - time.last;
-        void persistPreview().catch(() => undefined);
-      }
-      time.last = now.getTime();
-      accept(previewState(current.config, true, time.used));
-    }, 1_500);
-    return () => clearInterval(timer);
-  }, [accept, persistPreview, refresh, tracking]);
-
-  const setChildUsage = useCallback((active: boolean) => {
-    if (active === childUsage.current) return;
-    childUsage.current = active;
-    previewTime.current.last = Date.now();
-    void parentsAndroid?.setParentsChildUsage(active).catch(() => undefined);
-  }, []);
+    if (!parentsAndroid || !hasExternalRule) return;
+    const interval = setInterval(() => { if (AppState.currentState === 'active') void refresh(); }, 1_500);
+    return () => clearInterval(interval);
+  }, [hasExternalRule, refresh]);
 
   async function applyNative(operation: Promise<string>) {
     const request = ++version.current;
@@ -134,9 +93,8 @@ export function useParents(preview: boolean) {
       await applyNative(parentsAndroid.saveParentsConfig(token, JSON.stringify(changes)));
     } else if (preview) {
       const config = { ...latest.current.config, ...changes };
-      if (!previewTime.current.day) previewTime.current.day = getDateKey(new Date());
       await persistPreview(config);
-      accept(previewState(config, previewMode.current, previewTime.current.used));
+      accept(previewState(config, previewMode.current, previewFamilyProgress.current));
     }
   }
 
@@ -147,15 +105,13 @@ export function useParents(preview: boolean) {
       const previous = previewMode.current;
       const config = latest.current.config;
       previewMode.current = active;
-      if (!previewTime.current.day) previewTime.current.day = getDateKey(new Date());
-      previewTime.current.last = Date.now();
       try {
         await persistPreview(config);
       } catch (error) {
         previewMode.current = previous;
         throw error;
       }
-      accept(previewState(config, active, previewTime.current.used));
+      accept(previewState(config, active, previewFamilyProgress.current));
     }
   }
 
@@ -177,9 +133,31 @@ export function useParents(preview: boolean) {
       if (!current || current.day !== lesson.day || current.storyId !== lesson.storyId || !previewMode.current) {
         throw new Error('The daily lesson changed');
       }
-      if (current.answer === null) await save(null, { lesson: { ...current, answer: text } });
+      const config = { ...latest.current.config, lesson: { ...current, answer: current.answer ?? text } };
+      const progress = recordFamilyProgress(previewFamilyProgress.current, lesson.day, 'lessons', lesson.storyId);
+      await persistPreview(config, progress);
+      previewFamilyProgress.current = progress;
+      accept(previewState(config, true, progress));
     }
   }
 
-  return { state, ready, refresh, save, setMode, setChildUsage, updateProgress, complete, finishLesson };
+  async function recordFamilyAction(day: FamilyPlanDay, action: FamilyAction) {
+    const key = familyActionKey(day, action);
+    if (parentsAndroid?.recordParentsFamilyAction) {
+      await applyNative(parentsAndroid.recordParentsFamilyAction(day.day, action, key));
+    } else if (preview) {
+      const config = latest.current.config;
+      const current = familyDayOn(config.familyPlan, new Date());
+      if (!current || !previewMode.current || current.day !== day.day || familyActionKey(current, action) !== key ||
+        (action === 'message' ? !current.message : !current.together)) throw new Error('The family plan changed');
+      const progress = recordFamilyProgress(previewFamilyProgress.current, current.day, action, key);
+      await persistPreview(config, progress);
+      previewFamilyProgress.current = progress;
+      accept(previewState(config, true, progress));
+    } else {
+      throw new Error('Family plan support is unavailable');
+    }
+  }
+
+  return { state, ready, refresh, save, setMode, updateProgress, complete, finishLesson, recordFamilyAction };
 }

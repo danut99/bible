@@ -45,7 +45,7 @@ export function BibleReader({ reference, lang, editionLang, openInContext = fals
   onTextSizeChange: (size: number) => void;
   onClose: () => void;
   onSave?: (fragment: BibleFragment, note: string) => Promise<void>;
-  onFullChapterRead?: () => void;
+  onFullChapterRead?: (id: string) => void;
 }) {
   const t = strings[lang];
   const passages = useMemo(() => getBiblePassages(reference), [reference]);
@@ -127,7 +127,10 @@ export function BibleReader({ reference, lang, editionLang, openInContext = fals
             {readings ? (
               <BibleReadingText readings={readings} lang={lang} editionLang={editionLang} chapterIndex={chapterIndex} textSize={textSize}
                 canSave={!!onSave} onSave={async (fragment, note) => { await onSave?.(fragment, note); }} dom={{ style: styles.readerBody }}
-                onFullChapterRead={async () => onFullChapterRead?.()}
+                onFullChapterRead={async index => {
+                  const { book, chapter } = readings[index].passage;
+                  onFullChapterRead?.(`${book}.${chapter}`);
+                }}
                 onChapterChange={async index => setChapterIndex(index)}
                 onRetry={async () => {
                   setReadings(null);
@@ -149,7 +152,7 @@ export function BibleReader({ reference, lang, editionLang, openInContext = fals
 const styles = StyleSheet.create({
   link: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 7 },
   linkOnDark: { minHeight: 36 },
-  linkLabel: { color: '#674d33', fontFamily: fonts.semibold, fontSize: 15 },
+  linkLabel: { color: '#674d33', fontFamily: fonts.semibold, fontSize: 15, flexShrink: 1 },
   arrow: { color: '#88613c', fontFamily: fonts.semibold, fontSize: 21, lineHeight: 25 },
   lightLabel: { color: '#ebc278' },
   pressed: { opacity: 0.65 },

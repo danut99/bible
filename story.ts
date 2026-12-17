@@ -1,7 +1,7 @@
 import type { Lang } from './i18n';
 import type { Scene } from './ShepherdScene';
 
-export const openingSteps = ['meeting', 'creation', 'land', 'plants', 'sun', 'night', 'creatures', 'people', 'rest', 'home', 'morning', 'midday', 'evening', 'saved', 'scroll', 'settings', 'parents', 'mood', 'badges', 'task-reading', 'daily-lesson'] as const;
+export const openingSteps = ['meeting', 'creation', 'land', 'plants', 'sun', 'night', 'creatures', 'people', 'rest', 'home', 'morning', 'midday', 'evening', 'saved', 'scroll', 'bible-overview', 'settings', 'parents', 'mood', 'badges', 'task-reading', 'daily-lesson', 'family-together', 'family-letter', 'child-time'] as const;
 export type Step = (typeof openingSteps)[number];
 
 export const storyOrder = ['creation', 'land', 'plants', 'sun', 'night', 'creatures', 'people', 'rest'] as const;

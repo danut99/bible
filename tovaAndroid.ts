@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import { Linking, Platform } from 'react-native';
 import type { MomentKind } from './daily';
+import type { FamilyAction } from './familyPlan';
 import type { ParentsApp } from './parents';
 
 export type ShieldApp = { label: string; packages: string[]; installed: boolean };
@@ -24,10 +25,10 @@ export type ParentsApi = {
   getParentsChildState(): Promise<string>;
   saveParentsConfig(token: string, config: string): Promise<string>;
   setParentsMode(token: string, active: boolean): Promise<string>;
-  setParentsChildUsage(active: boolean): Promise<void>;
   updateParentsProgress(token: string, action: ParentsProgressAction): Promise<string>;
   completeParentsActivity(activity: string): Promise<string>;
   finishParentsLesson(day: string, storyId: string, answer: string): Promise<string>;
+  recordParentsFamilyAction?(day: string, action: FamilyAction, key: string): Promise<string>;
 };
 
 export const tovaAndroid = Platform.OS === 'android'
@@ -46,7 +47,7 @@ export const tovaAndroid = Platform.OS === 'android'
   : null;
 
 export const parentsAndroid = tovaAndroid?.getParentsChildState && tovaAndroid.openParentsAccess &&
-  tovaAndroid.setParentsMode && tovaAndroid.setParentsChildUsage && tovaAndroid.finishParentsLesson
+  tovaAndroid.setParentsMode && tovaAndroid.finishParentsLesson
   ? tovaAndroid as typeof tovaAndroid & ParentsApi
   : null;
 

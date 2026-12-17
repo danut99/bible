@@ -2,28 +2,43 @@ import { useState } from 'react';
 import { Keyboard, Text, View } from 'react-native';
 import { BibleReaderLink } from './BibleReader';
 import { detailStyles } from './detailStyles';
-import type { Lang } from './i18n';
+import { familyLabels, type FamilyPlanDay } from './familyPlan';
+import { FamilyDailyPractice } from './FamilyPlanViews';
+import { strings, type Lang } from './i18n';
 import { lessonQuizzes } from './lessonQuizzes';
 import { getChildFeed, type DailyLesson } from './parents';
 import { ParentsStoryTile } from './ParentsChild';
 import { Choice, ParentInput, parentsStyles } from './ParentsControls';
 import { parentsLabels } from './ParentsLabels';
 import { PlushButton } from './Plush';
+import { useReadAloud } from './useReadAloud';
 
-export function DailyLessonCard({ lang, lesson, onOpen }: {
-  lang: Lang; lesson: DailyLesson; onOpen: () => void;
+export function DailyLessonCard({ lang, lesson, compact, onOpen }: {
+  lang: Lang; lesson: DailyLesson; compact: boolean; onOpen: () => void;
 }) {
   const t = parentsLabels[lang];
   const item = getChildFeed(lang).find(story => story.id === lesson.storyId);
+  const { status, progress, toggle } = useReadAloud(lang, item ? `${item.title || item.reference}. ${item.body}` : '', lesson.day, true);
   if (!item || !lessonQuizzes[item.id]) return null;
   return (
-    <ParentsStoryTile kind="daily" label={t.dailyStory} title={item.title} action={lesson.answer === null ? t.startLesson : t.dailyStory}
-      status={lesson.answer === null ? undefined : t.lessonDone} onPress={onOpen} />
+    <>
+      <ParentsStoryTile label={familyLabels[lang].homeStory} title={item.title || item.reference}
+        action={lesson.answer === null ? t.startLesson : t.dailyStory} compact={compact}
+        status={lesson.answer === null ? undefined : t.lessonDone} onPress={onOpen} progress={progress}
+        listening={status === 'active'} listenLabel={status === 'active' ? strings[lang].stopListeningBtn : strings[lang].listenBtn}
+        onListen={() => void toggle()} />
+      {status === 'error' && (
+        <View style={detailStyles.card}>
+          <Text accessibilityLiveRegion="polite" style={parentsStyles.body}>{strings[lang].listeningError}</Text>
+        </View>
+      )}
+    </>
   );
 }
 
-export function DailyLessonView({ lang, lesson, onSubmit, onAdvance, onReadBible }: {
+export function DailyLessonView({ lang, lesson, familyDay, onSubmit, onAdvance, onReadBible }: {
   lang: Lang; lesson: DailyLesson; onSubmit: (answer: string) => Promise<void>; onAdvance: () => void;
+  familyDay?: FamilyPlanDay | null;
   onReadBible?: (reference: string) => void;
 }) {
   const t = parentsLabels[lang];
@@ -65,6 +80,7 @@ export function DailyLessonView({ lang, lesson, onSubmit, onAdvance, onReadBible
         <Text accessibilityRole="header" style={parentsStyles.title}>{t.lessonDone}</Text>
         <Text style={parentsStyles.subtitle}>{t.lessonTakeaway}</Text>
         <Text style={parentsStyles.body}>{item.thought}</Text>
+        {familyDay && <FamilyDailyPractice lang={lang} day={familyDay} />}
       </View>
     );
   }

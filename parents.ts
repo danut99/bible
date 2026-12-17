@@ -1,4 +1,5 @@
 import { getDateKey, momentKinds, type MomentKind } from './daily';
+import { familyDayOn, familyPlanDays, type FamilyPlan, type FamilyProgress } from './familyPlan';
 import { strings, type Lang } from './i18n';
 import { lessonQuizzes } from './lessonQuizzes';
 import { getFeedItems, type FeedItem } from './verses';
@@ -14,7 +15,7 @@ export type ParentsConfig = {
   family: FamilyReading | null;
   lesson: DailyLesson | null;
   lessonPlan?: (string | null)[] | null;
-  tova: { schedule: Schedule | null; minutes: number | null };
+  familyPlan?: FamilyPlan | null;
   external: ExternalRule | null;
 };
 export type ExternalStatus = 'off' | 'permissions' | 'outside' | 'task' | 'allowed' | 'exhausted' | 'suspended';
@@ -22,22 +23,19 @@ export type ParentsChildState = {
   config: ParentsConfig;
   protected: boolean;
   externalStatus: ExternalStatus;
-  externalTaskDone: boolean;
   externalRemaining: number;
   nextReset: number;
-  tovaStatus: 'allowed' | 'outside' | 'exhausted';
-  tovaRemaining: number | null;
+  familyProgress?: FamilyProgress;
 };
 export type ParentsApp = { id: string; label: string };
 export type ParentsUsage = { status: 'ok' | 'permission' | 'unavailable'; days: string[]; apps: { id: string; label: string; totals: (number | null)[] }[] };
 
 export const defaultParentsConfig: ParentsConfig = {
-  allowed: null, family: null, lesson: null, lessonPlan: null,
-  tova: { schedule: null, minutes: null }, external: null,
+  allowed: null, family: null, lesson: null, lessonPlan: null, familyPlan: null,
+  external: null,
 };
 export const defaultParentsState: ParentsChildState = {
-  config: defaultParentsConfig, protected: false, externalStatus: 'off', externalTaskDone: false, externalRemaining: 0,
-  nextReset: 0, tovaStatus: 'allowed', tovaRemaining: null,
+  config: defaultParentsConfig, protected: false, externalStatus: 'off', externalRemaining: 0, nextReset: 0,
 };
 export const allDaySchedule: Schedule = { days: [1, 2, 3, 4, 5, 6, 0], start: 0, end: 0 };
 export const initialDailyMinutes = 5;
@@ -67,8 +65,9 @@ export function getDefaultLessonId(config: ParentsConfig, date = new Date()) {
 
 export function getPlannedLessonId(config: ParentsConfig, date = new Date()) {
   const explicit = config.lesson;
-  if (!config.lessonPlan && explicit?.day === getDateKey(date)) return explicit.storyId;
-  const planned = config.lessonPlan?.[date.getDay()];
+  const familyStory = familyDayOn(config.familyPlan, date)?.storyId;
+  if (!familyStory && !config.lessonPlan && explicit?.day === getDateKey(date)) return explicit.storyId;
+  const planned = familyStory ?? config.lessonPlan?.[date.getDay()];
   const storyId = planned ?? getDefaultLessonId(config, date);
   return storyId && Object.hasOwn(lessonQuizzes, storyId) && isAllowed(config, feedActivity(storyId))
     ? storyId
@@ -108,9 +107,12 @@ export function taskLabel(task: ParentsTask, lang: Lang) {
 
 export function configConflict(config: ParentsConfig, today = new Date()): 'family' | 'lesson' | 'task' | null {
   if (config.family && !isAllowed(config, feedActivity(config.family.storyId))) return 'family';
+  const date = getDateKey(today);
+  const familyStories = config.familyPlan ? familyPlanDays(config.familyPlan).filter(day => day.day >= date).map(day => day.storyId) : [];
   const selectedLessons = [
     ...(config.lessonPlan ?? []),
-    ...(config.lesson?.day === getDateKey(today) ? [config.lesson.storyId] : []),
+    ...familyStories,
+    ...(config.lesson?.day === date ? [config.lesson.storyId] : []),
   ].filter(Boolean);
   if (selectedLessons.some(storyId => !isAllowed(config, feedActivity(storyId!)))) return 'lesson';
   const task = config.external?.task;

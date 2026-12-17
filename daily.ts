@@ -272,6 +272,13 @@ export function getGreeting(date = new Date()): string {
 
 const dailyRotationStart = Date.UTC(2025, 11, 31);
 
+export function getDailyRotationIndex(date: Date, length: number) {
+  // Measure local calendar dates in UTC so daylight saving time cannot shift the rotation.
+  const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const index = Math.floor((day - dailyRotationStart) / 86_400_000);
+  return ((index % length) + length) % length;
+}
+
 export function getDailyVerseRotation(lang: Lang) {
   const morning = lang === 'en' ? morningDevotionalsEn : morningDevotionals;
   return {
@@ -284,10 +291,7 @@ export function getDailyDevotional(kind: MomentKind, lang: Lang = 'ro', date = n
   const list = lang === 'en'
     ? (kind === 'morning' ? morningDevotionalsEn : kind === 'midday' ? middayDevotionalsEn : eveningDevotionalsEn)
     : (kind === 'morning' ? morningDevotionals : kind === 'midday' ? middayDevotionals : eveningDevotionals);
-  // Use local calendar dates, measured in UTC, to avoid skipped days at DST and year boundaries.
-  const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-  const index = Math.floor((day - dailyRotationStart) / 86_400_000);
-  return list[((index % list.length) + list.length) % list.length];
+  return list[getDailyRotationIndex(date, list.length)];
 }
 
 export function getWeekDays(lang: Lang = 'ro', date = new Date()) {

@@ -1,27 +1,31 @@
 package expo.modules.tovaandroid
 
 import android.content.Context
-import android.os.SystemClock
 import android.provider.Settings
 import android.util.AtomicFile
 import java.io.File
 import java.io.FileNotFoundException
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import java.util.TimeZone
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.abs
 
 internal fun JSONArray.strings() = (0 until length()).map { getString(it) }
 
 internal object ParentsRules {
   private var stored: JSONObject? = null
-  private var foregroundWall = 0L
-  private var foregroundElapsed = 0L
+  private const val TASK_AFTER_LIMIT_DONE = "taskAfterLimitDone"
 
   private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "parents-rules.json"))
 
   private fun read(context: Context): JSONObject = stored ?: try {
-    JSONObject(String(file(context).readFully(), Charsets.UTF_8)).also { stored = it }
+    JSONObject(String(file(context).readFully(), Charsets.UTF_8)).also {
+      it.remove("tova")
+      it.optJSONObject("config")?.remove("tova")
+      stored = it
+    }
   } catch (_: FileNotFoundException) {
     JSONObject().also { stored = it }
   }
@@ -43,7 +47,6 @@ internal object ParentsRules {
   private fun emptyConfig() = JSONObject()
     .put("allowed", JSONObject.NULL).put("family", JSONObject.NULL).put("lesson", JSONObject.NULL)
     .put("lessonPlan", JSONObject.NULL).put("external", JSONObject.NULL)
-    .put("tova", JSONObject().put("schedule", JSONObject.NULL).put("minutes", JSONObject.NULL))
   private fun config(record: JSONObject) = record.optJSONObject("config") ?: emptyConfig()
   private fun allows(config: JSONObject, id: String) = config.optJSONArray("allowed")?.strings()?.contains(id) ?: true
   private fun enabled(context: Context, record: JSONObject): Boolean =
@@ -55,7 +58,6 @@ internal object ParentsRules {
 
   @Synchronized
   fun setMode(context: Context, active: Boolean) {
-    chargeTova(context)
     val next = copy(read(context))
     next.put("modeEnabled", active)
     next.put("externalRevision", next.optLong("externalRevision") + 1)
@@ -78,8 +80,20 @@ internal object ParentsRules {
 
   private fun externalWindow(rule: JSONObject, time: Long) = parentsWindow(rule.getJSONObject("schedule"), time)
 
+  private fun externalRemaining(rule: JSONObject, day: JSONObject): Long =
+    (rule.getInt("minutes") * 60_000L + day.optLong("bonus") - day.optLong("used")).coerceAtLeast(0)
+
+  private fun markExternalTaskDone(record: JSONObject, rule: JSONObject, time: Long): Boolean {
+    val day = progress(record, "external", externalWindow(rule, time))
+    if (day.optBoolean("suspended") || externalRemaining(rule, day) > 0L || day.optBoolean(TASK_AFTER_LIMIT_DONE)) {
+      return false
+    }
+    record.put("external", day.put(TASK_AFTER_LIMIT_DONE, true))
+    return true
+  }
+
   data class External(val status: String, val remaining: Long = 0, val reset: Long = 0, val task: String = "",
-    val title: String = "", val day: String = "", val closes: Long = 0, val revision: Long = 0, val done: Boolean = false)
+    val title: String = "", val day: String = "", val closes: Long = 0, val revision: Long = 0)
 
   private fun external(context: Context, record: JSONObject, time: Long, checkPermissions: Boolean): External {
     if (!enabled(context, record)) return External("off")
@@ -87,36 +101,26 @@ internal object ParentsRules {
     val window = externalWindow(rule, time)
     val day = progress(record, "external", window)
     val task = rule.getJSONObject("task")
-    val remaining = (rule.getInt("minutes") * 60_000L + day.optLong("bonus") - day.optLong("used")).coerceAtLeast(0)
+    val remaining = externalRemaining(rule, day)
     val status = when {
       checkPermissions && (!context.hasUsageAccess() || !Settings.canDrawOverlays(context)) -> "permissions"
       day.optBoolean("suspended") -> "suspended"
+      remaining == 0L && !day.optBoolean(TASK_AFTER_LIMIT_DONE) -> "task"
       !window.open -> "outside"
-      !day.optBoolean("done") -> "task"
       remaining == 0L -> "exhausted"
       else -> "allowed"
     }
     return External(status, remaining, window.reset, task.getString("kind"), task.optString("title"),
-      window.day, window.closes, record.optLong("externalRevision"), day.optBoolean("done"))
+      window.day, window.closes, record.optLong("externalRevision"))
   }
 
   @Synchronized
   fun external(context: Context, time: Long) = external(context, read(context), time, checkPermissions = false)
 
   @Synchronized
-  fun quietMomentAvailable(context: Context, time: Long): Boolean {
+  fun quietMomentAvailable(context: Context): Boolean {
     val record = read(context)
-    if (!enabled(context, record)) return true
-    val config = config(record)
-    if (!allows(config, "moment:" + currentMoment())) return false
-    val tova = config.getJSONObject("tova")
-    val window = parentsWindow(tova.optJSONObject("schedule"), time)
-    val used = progress(record, "tova", window).optLong("used")
-    if (window.open && (tova.isNull("minutes") || used < tova.getInt("minutes") * 60_000L)) return true
-    val rule = config.optJSONObject("external") ?: return false
-    val task = rule.getJSONObject("task")
-    return !progress(record, "external", externalWindow(rule, time)).optBoolean("done") &&
-      (task.getString("kind") == "moment" || task.optString("activityId") == "moment:" + currentMoment())
+    return !enabled(context, record) || allows(config(record), "moment:" + currentMoment())
   }
 
   @Synchronized
@@ -134,67 +138,16 @@ internal object ParentsRules {
   }
 
   @Synchronized
-  fun setForeground(context: Context, active: Boolean) {
-    if (foregroundElapsed != 0L) chargeTova(context)
-    foregroundWall = if (active) System.currentTimeMillis() else 0L
-    foregroundElapsed = if (active) SystemClock.elapsedRealtime() else 0L
-  }
-
-  private fun chargeTova(context: Context) {
-    if (foregroundElapsed == 0L) return
-    val time = System.currentTimeMillis()
-    val elapsed = SystemClock.elapsedRealtime()
-    val duration = elapsed - foregroundElapsed
-    val began = foregroundWall
-    foregroundElapsed = elapsed
-    foregroundWall = time
-    if (duration <= 0 || abs(time - began - duration) > 2_000L) return
-    val record = read(context)
-    if (!enabled(context, record)) return
-    val tova = config(record).getJSONObject("tova")
-    if (tova.isNull("minutes")) return
-    val schedule = tova.optJSONObject("schedule")
-    val next = copy(record)
-    val limit = tova.getInt("minutes") * 60_000L
-    val first = parentsWindow(schedule, began)
-    val last = parentsWindow(schedule, time)
-    var changed = false
-    for (window in listOf(first, last).distinctBy { it.day }) {
-      val charge = (minOf(time, window.closes) - maxOf(began, window.opens)).coerceIn(0, duration)
-      val day = progress(next, "tova", window)
-      val used = day.optLong("used")
-      if (window.scheduled && charge > 0 && used < limit) {
-        day.put("used", minOf(used + charge, limit))
-        next.put("tova", day)
-        changed = true
-      }
-    }
-    if (changed) write(context, next)
-  }
-
-  @Synchronized
   fun childState(context: Context): String {
-    chargeTova(context)
     val record = read(context)
     val active = enabled(context, record)
     val config = config(record)
     val time = System.currentTimeMillis()
     val external = external(context, record, time, checkPermissions = true)
-    val tova = config.getJSONObject("tova")
-    val window = parentsWindow(tova.optJSONObject("schedule"), time)
-    val day = progress(record, "tova", window)
-    val remaining = if (!active || tova.isNull("minutes")) null else
-      (tova.getInt("minutes") * 60_000L - day.optLong("used")).coerceAtLeast(0)
-    val tovaStatus = when {
-      !active -> "allowed"
-      !window.open -> "outside"
-      remaining == 0L -> "exhausted"
-      else -> "allowed"
-    }
     return JSONObject().put("config", config).put("protected", active)
-      .put("externalStatus", external.status).put("externalTaskDone", external.done).put("externalRemaining", external.remaining)
-      .put("nextReset", external.reset).put("tovaStatus", tovaStatus)
-      .put("tovaRemaining", remaining ?: JSONObject.NULL).toString()
+      .put("externalStatus", external.status).put("externalRemaining", external.remaining)
+      .put("nextReset", external.reset)
+      .put("familyProgress", record.optJSONObject("familyProgress") ?: JSONObject()).toString()
   }
 
   @Synchronized
@@ -203,13 +156,10 @@ internal object ParentsRules {
     val changes = JSONObject(raw)
     val nextConfig = copy(config(read(context)))
     changes.keys().forEach { key ->
-      require(key in setOf("allowed", "bibleReading", "family", "lesson", "lessonPlan", "tova", "external"))
+      require(key in setOf("allowed", "bibleReading", "family", "lesson", "lessonPlan", "familyPlan", "external"))
       if (key == "bibleReading") require(changes.get(key) is Boolean)
       nextConfig.put(key, changes.get(key))
     }
-    val tova = nextConfig.getJSONObject("tova")
-    tova.optJSONObject("schedule")?.let(::validateSchedule)
-    require(tova.isNull("minutes") || tova.getInt("minutes") in 1..1440)
     val rule = nextConfig.optJSONObject("external")
     val task = rule?.getJSONObject("task")
     if (rule != null) {
@@ -234,6 +184,7 @@ internal object ParentsRules {
     }
     if (task?.getString("kind") == "family") require(family != null)
     val today = parentsDay(System.currentTimeMillis(), TimeZone.getDefault())
+    if (!nextConfig.isNull("familyPlan")) validateFamilyPlan(nextConfig, today)
     val lessonPlan = nextConfig.optJSONArray("lessonPlan")
     if (lessonPlan != null) {
       require(lessonPlan.length() == 7)
@@ -251,7 +202,6 @@ internal object ParentsRules {
       require(lesson.getString("storyId").matches(Regex("[a-z0-9_]{1,24}")))
     }
 
-    chargeTova(context)
     val next = copy(read(context))
     val old = config(next)
     val oldRule = old.optJSONObject("external")
@@ -260,16 +210,14 @@ internal object ParentsRules {
     val familyChanged = oldFamily?.optString("storyId") != family?.optString("storyId") ||
       oldFamily?.optString("question") != family?.optString("question")
     if (taskChanged || (familyChanged && task?.optString("kind") == "family")) {
-      next.optJSONObject("external")?.remove("done")
+      next.optJSONObject("external")?.remove(TASK_AFTER_LIMIT_DONE)
     }
     if (oldRule?.toString() != rule?.toString() || (familyChanged && task?.optString("kind") == "family")) {
       next.put("externalRevision", next.optLong("externalRevision") + 1)
     }
     if (task?.optString("kind") == "family" && family?.optBoolean("completed") == true &&
-      oldFamily?.optBoolean("completed") != true && !familyChanged) {
-      val window = externalWindow(rule, System.currentTimeMillis())
-      val day = progress(next, "external", window).put("done", true)
-      next.put("external", day)
+      oldFamily?.optBoolean("completed") != true && !familyChanged && enabled(context, next)) {
+      markExternalTaskDone(next, rule, System.currentTimeMillis())
     }
     write(context, next.put("config", nextConfig))
   }
@@ -283,9 +231,13 @@ internal object ParentsRules {
     val next = copy(record)
     val config = config(next)
     require(storyId.matches(Regex("[a-z0-9_]{1,24}")) && allows(config, "feed:$storyId"))
+    val familyPlan = config.optJSONObject("familyPlan")
+    val familyIndex = familyPlanIndex(familyPlan, day)
     val lessonPlan = config.optJSONArray("lessonPlan")
-    if (lessonPlan != null) {
-      val weekday = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) - 1
+    if (familyPlan != null && familyIndex >= 0) {
+      require(familyPlan.getJSONArray("stories").getString(familyIndex) == storyId)
+    } else if (lessonPlan != null) {
+      val weekday = Calendar.getInstance().get(Calendar.DAY_OF_WEEK) - 1
       require(lessonPlan.isNull(weekday) || lessonPlan.getString(weekday) == storyId)
     }
     val lesson = config.optJSONObject("lesson")
@@ -294,13 +246,85 @@ internal object ParentsRules {
         config.put("lesson", it)
       }
     if (current.isNull("answer")) current.put("answer", answer)
+    val report = familyProgressDay(next, day)
+    val lessons = report.optJSONArray("lessons")?.strings().orEmpty()
+    report.put("lessons", JSONArray((lessons + storyId).distinct()))
     val rule = config.optJSONObject("external")
     val task = rule?.getJSONObject("task")
     if (task?.optString("kind") == "activity" && task.optString("activityId") == "feed:$storyId") {
-      val window = externalWindow(rule, System.currentTimeMillis())
-      next.put("external", progress(next, "external", window).put("done", true))
+      markExternalTaskDone(next, rule, System.currentTimeMillis())
     }
     write(context, next)
+  }
+
+  @Synchronized
+  fun recordFamilyAction(context: Context, day: String, action: String, key: String) {
+    val record = read(context)
+    require(enabled(context, record) && day == parentsDay(System.currentTimeMillis(), TimeZone.getDefault()))
+    val plan = config(record).getJSONObject("familyPlan")
+    val index = familyPlanIndex(plan, day)
+    require(index >= 0)
+    val expected = when (action) {
+      "message" -> plan.getJSONArray("messages").getString(index).let {
+        require(it.isNotBlank())
+        it.hashCode().toString()
+      }
+      "together" -> {
+        require(index == plan.getInt("togetherDay"))
+        plan.getString("theme") + ":" + plan.getJSONArray("stories").getString(index)
+      }
+      else -> error("Unknown family activity")
+    }
+    require(key == expected)
+    if (record.optJSONObject("familyProgress")?.optJSONObject(day)?.optString(action) == key) return
+    val next = copy(record)
+    familyProgressDay(next, day).put(action, key)
+    write(context, next)
+  }
+
+  private fun familyProgressDay(record: JSONObject, day: String): JSONObject {
+    val report = record.optJSONObject("familyProgress") ?: JSONObject().also { record.put("familyProgress", it) }
+    val entry = report.optJSONObject(day) ?: JSONObject().also { report.put(day, it) }
+    report.keys().asSequence().filter { it != day }.sortedDescending().drop(34).toList().forEach { report.remove(it) }
+    return entry
+  }
+
+  private fun familyPlanDate() = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+    timeZone = TimeZone.getTimeZone("UTC")
+    isLenient = false
+  }
+
+  private fun familyPlanIndex(plan: JSONObject?, day: String): Int {
+    if (plan == null) return -1
+    val format = familyPlanDate()
+    val calendar = Calendar.getInstance(format.timeZone).apply { time = checkNotNull(format.parse(plan.getString("start"))) }
+    repeat(7) { index ->
+      if (format.format(calendar.time) == day) return index
+      calendar.add(Calendar.DAY_OF_MONTH, 1)
+    }
+    return -1
+  }
+
+  private fun validateFamilyPlan(config: JSONObject, today: String) {
+    val plan = config.getJSONObject("familyPlan")
+    val start = plan.getString("start")
+    val format = familyPlanDate()
+    require(start.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")))
+    val startDate = checkNotNull(format.parse(start))
+    require(format.format(startDate) == start)
+    val calendar = Calendar.getInstance(format.timeZone).apply { time = startDate }
+    require(plan.getString("theme") in setOf("kindness", "honesty", "gratitude"))
+    require(plan.getInt("togetherDay") in 0..6)
+    val stories = plan.getJSONArray("stories")
+    val messages = plan.getJSONArray("messages")
+    require(stories.length() == 7 && messages.length() == 7)
+    repeat(7) { index ->
+      val storyId = stories.getString(index)
+      require(storyId.matches(Regex("[a-z0-9_]{1,24}")))
+      require(format.format(calendar.time) < today || allows(config, "feed:$storyId"))
+      require(messages.get(index) is String && messages.getString(index).length <= 280)
+      calendar.add(Calendar.DAY_OF_MONTH, 1)
+    }
   }
 
   @Synchronized
@@ -315,7 +339,9 @@ internal object ParentsRules {
       "activity" -> activity == task.optString("activityId")
       else -> false
     }
-    if (valid && allows(config, activity)) changeProgress(context, "complete")
+    if (!valid || !allows(config, activity)) return
+    val next = copy(record)
+    if (markExternalTaskDone(next, rule, System.currentTimeMillis())) write(context, next)
   }
 
   @Synchronized
@@ -323,16 +349,18 @@ internal object ParentsRules {
     val next = copy(read(context))
     val config = config(next)
     val rule = config.optJSONObject("external") ?: return
-    val window = externalWindow(rule, System.currentTimeMillis())
+    val time = System.currentTimeMillis()
+    if (action == "confirm") {
+      val kind = rule.getJSONObject("task").getString("kind")
+      require(kind == "manual" || kind == "family")
+      if (!enabled(context, next) || !markExternalTaskDone(next, rule, time)) return
+      if (kind == "family") config.getJSONObject("family").put("completed", true)
+      write(context, next)
+      return
+    }
+    val window = externalWindow(rule, time)
     val day = progress(next, "external", window)
     when (action) {
-      "complete" -> day.put("done", true)
-      "confirm" -> {
-        val kind = rule.getJSONObject("task").getString("kind")
-        require(kind == "manual" || kind == "family")
-        if (kind == "family") config.getJSONObject("family").put("completed", true)
-        day.put("done", true)
-      }
       "bonus" -> day.put("bonus", (day.optLong("bonus") + 5 * 60_000L).coerceAtMost(1440 * 60_000L))
       "suspend" -> day.put("suspended", true)
       "resume" -> day.put("suspended", false)

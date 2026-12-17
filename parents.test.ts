@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { familyActionKey, familyDate, familyDayOn, familyMessageOn, familyPlanDays, familyThemeContent, familyThemes, recordFamilyProgress, type FamilyPlan } from './familyPlan';
 import { lessonQuizzes } from './lessonQuizzes';
 import {
   allDaySchedule, configConflict, defaultParentsConfig, feedActivity, findCatalogMatches, getChildFeed,
@@ -95,5 +96,72 @@ describe('parent schedules', () => {
     expect(parseScheduleTime('23:59')).toBe(1439);
     expect(parseScheduleTime('24:00')).toBeNull();
     expect(parseScheduleTime('09:60')).toBeNull();
+  });
+});
+
+describe('the dated family plan', () => {
+  const plan: FamilyPlan = {
+    theme: 'gratitude', start: '2026-12-29', stories: familyThemeContent.gratitude.stories,
+    messages: ['Azi îți mulțumesc!', '', '', '', '', '', 'Te iubesc!'], togetherDay: 6,
+  };
+
+  it('uses the seven local calendar dates across New Year and then returns to the ordinary planner', () => {
+    const config = { ...defaultParentsConfig, familyPlan: plan, lessonPlan: Array<string>(7).fill('p3') };
+    const dates = familyPlanDays(plan);
+    expect(dates.map(day => day.day)).toEqual([
+      '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04',
+    ]);
+    expect(getLessonToday(config, familyDate(plan.start, -1))?.storyId).toBe('p3');
+    expect(getLessonToday(config, dates[0].date)?.storyId).toBe(plan.stories[0]);
+    expect(getLessonToday(config, familyDate(plan.start, 7))?.storyId).toBe('p3');
+    expect(familyDayOn(plan, dates[6].date)).toMatchObject({ together: true, message: 'Te iubesc!' });
+    expect(familyDayOn(plan, familyDate(plan.start, 7))).toBeUndefined();
+    const restricted = { ...config, allowed: [feedActivity('p3')] };
+    expect(configConflict(restricted, dates[0].date)).toBe('lesson');
+    expect(configConflict(restricted, familyDate(plan.start, 7))).toBeNull();
+  });
+
+  it('keeps lesson completions and distinguishes a newly edited message from one that was opened', () => {
+    const day = familyPlanDays(plan)[0];
+    const opened = familyActionKey(day, 'message');
+    const report = recordFamilyProgress({}, day.day, 'message', opened);
+    const complete = recordFamilyProgress(report, day.day, 'lessons', day.storyId);
+    const repeated = recordFamilyProgress(complete, day.day, 'lessons', day.storyId);
+    expect(repeated[day.day]).toEqual({ message: opened, lessons: [day.storyId] });
+    expect(recordFamilyProgress(repeated, day.day, 'lessons', 'p3')[day.day].lessons).toEqual([day.storyId, 'p3']);
+    expect(familyActionKey({ ...day, message: 'Un mesaj nou' }, 'message')).not.toBe(opened);
+  });
+
+  it('uses the parent’s message when set and falls back on other days', () => {
+    const [personal, empty] = familyPlanDays(plan);
+    expect(familyMessageOn(personal.date, 'ro', personal)).toEqual({ text: personal.message, parentDay: personal });
+    const fallback = familyMessageOn(empty.date, 'ro');
+    expect(familyMessageOn(empty.date, 'ro', empty)).toEqual(fallback);
+    expect(familyMessageOn(empty.date, 'ro', { ...empty, message: '  ' })).toEqual(fallback);
+    const afterPlan = familyDate(plan.start, 7);
+    expect(familyMessageOn(afterPlan, 'ro', familyDayOn(plan, afterPlan)).parentDay).toBeNull();
+    expect(familyMessageOn(empty.date, 'en').text).not.toBe(fallback.text);
+  });
+
+  it.each(['2026-12-29', '2027-03-22'])('rotates 14 daily messages in both languages starting on %s', start => {
+    for (const lang of ['ro', 'en'] as const) {
+      const messages = Array.from({ length: 28 }, (_, index) => familyMessageOn(familyDate(start, index), lang).text);
+      expect(messages.every(Boolean)).toBe(true);
+      const firstCycle = messages.slice(0, 14);
+      expect(new Set(firstCycle).size).toBe(14);
+      expect(messages.slice(14)).toEqual(firstCycle);
+    }
+  });
+
+  it('uses available quiz stories and seven activities in both languages for each theme', () => {
+    for (const id of familyThemes) {
+      const theme = familyThemeContent[id];
+      expect(theme.stories).toHaveLength(7);
+      expect(theme.stories.every(story => Object.hasOwn(lessonQuizzes, story))).toBe(true);
+      for (const lang of ['ro', 'en'] as const) {
+        expect(theme[lang].actions).toHaveLength(7);
+        expect(theme[lang].questions).toHaveLength(2);
+      }
+    }
   });
 });

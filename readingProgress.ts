@@ -1,5 +1,6 @@
 import { getWeekDays, momentKinds, type DailyLog, type MomentKind } from './daily';
 import { categoryFilters, type FeedCategory } from './verses';
+import { emptyOverviewProgress, readOverviewProgress, type OverviewProgress } from './bibleOverview';
 
 export type MomentStage = 0 | 1 | 2;
 export type MomentProgress = {
@@ -16,11 +17,13 @@ export type DiscoverPosition = {
 export type ReadingProgress = {
   moments: Partial<Record<MomentKind, MomentProgress>>;
   discover: DiscoverPosition;
+  overview: OverviewProgress;
 };
 
 export const emptyReadingProgress: ReadingProgress = {
   moments: {},
   discover: { category: 'character', cards: {} },
+  overview: emptyOverviewProgress,
 };
 
 // Removes the lights and unfinished moments of the week that contains `today`, keeping older history.
@@ -55,7 +58,7 @@ export function readReadingProgress(raw: string | null): ReadingProgress {
       const cardId = stored?.discover?.cards?.[id];
       if (typeof cardId === 'string') discover.cards[id] = cardId;
     }
-    return { moments, discover };
+    return { moments, discover, overview: readOverviewProgress(stored?.overview) };
   } catch {
     return emptyReadingProgress;
   }

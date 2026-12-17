@@ -14,23 +14,14 @@ import org.json.JSONObject
 class TovaAndroidModule : Module() {
   private val parentsLock = Any()
   private var parentsSession: String? = null
-  private var parentsForeground = false
-  private var parentsChildUsage = false
   private val context: Context
     get() = checkNotNull(appContext.reactContext)
 
   override fun definition() = ModuleDefinition {
     Name("TovaAndroid")
 
-    OnActivityEntersForeground { synchronized(parentsLock) { updateParentsForeground(true) } }
-    OnActivityEntersBackground { synchronized(parentsLock) {
-      parentsSession = null
-      updateParentsForeground(false)
-    } }
-    OnDestroy { synchronized(parentsLock) {
-      parentsSession = null
-      if (appContext.reactContext != null) updateParentsForeground(false)
-    } }
+    OnActivityEntersBackground { synchronized(parentsLock) { parentsSession = null } }
+    OnDestroy { synchronized(parentsLock) { parentsSession = null } }
 
     AsyncFunction("hasParentsPin") { ParentsPin.isConfigured(context) }
 
@@ -84,17 +75,7 @@ class TovaAndroidModule : Module() {
     } }
 
     AsyncFunction("getParentsChildState") {
-      synchronized(parentsLock) {
-        updateParentsForeground(isForeground())
-        ParentsRules.childState(context)
-      }
-    }
-
-    AsyncFunction("setParentsChildUsage") { active: Boolean ->
-      synchronized(parentsLock) {
-        parentsChildUsage = active
-        ParentsRules.setForeground(context, parentsForeground && active)
-      }
+      ParentsRules.childState(context)
     }
 
     AsyncFunction("getParentsApps") { token: String -> withParents(token) {
@@ -127,6 +108,11 @@ class TovaAndroidModule : Module() {
 
     AsyncFunction("finishParentsLesson") { day: String, storyId: String, answer: String ->
       ParentsRules.finishLesson(context, day, storyId, answer)
+      ParentsRules.childState(context)
+    }
+
+    AsyncFunction("recordParentsFamilyAction") { day: String, action: String, key: String ->
+      ParentsRules.recordFamilyAction(context, day, action, key)
       ParentsRules.childState(context)
     }
 
@@ -214,12 +200,6 @@ class TovaAndroidModule : Module() {
   private fun reconcileShield() {
     if (context.monitoredPackages().isEmpty()) context.stopService(Intent(context, QuietShieldService::class.java))
     else resumeShieldIfEnabled()
-  }
-
-  private fun updateParentsForeground(active: Boolean) {
-    if (active == parentsForeground) return
-    parentsForeground = active
-    ParentsRules.setForeground(context, active && parentsChildUsage)
   }
 
   private fun isForeground() =

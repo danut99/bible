@@ -1,11 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle, Defs, Line, LinearGradient as SvgGradient, RadialGradient, Rect, Stop, Path } from 'react-native-svg';
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import Svg, { Circle, Line, Rect, Path } from 'react-native-svg';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, AppState, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getShepherdSize, getStoryFigureSize, preloadSources, ShepherdScene, sceneInk, storyFigureLeft, type Scene } from './ShepherdScene';
+import { getShepherdSize, getStoryFigureSize, HomeShepherd, preloadSources, ShepherdScene, sceneInk, storyFigureLeft, type Scene } from './ShepherdScene';
 import { WinterHomeDecor, winterGarlandHeight } from './WinterHomeDecor';
 import { useFonts } from 'expo-font';
 import { Baloo2_400Regular } from '@expo-google-fonts/baloo-2/400Regular';
@@ -15,6 +15,8 @@ import { fonts, PlushButton } from './Plush';
 import { androidOnlyBadges, badgeIds, badgesKey, useBadges } from './badges';
 import { AvatarButton, BadgeCollection, ProfileMenu } from './BadgeViews';
 import { bibleEditions } from './bible';
+import { getOverviewEpisode, overviewLabels, rememberEpisode, type OverviewTestament } from './bibleOverview';
+import { BibleOverview, BibleOverviewEpisode } from './BibleOverviewView';
 import { BibleReader } from './BibleReader';
 import { getCurrentPeriod, getDailyDevotional, getDailyVerseRotation, getDateKey, getTovaDay, getTovaDayKey, momentKinds, type DailyLog, type MomentKind } from './daily';
 import { DailyMomentFlow, MomentTabs, SavedVersesView, WeekLights, type JournalEntry } from './DailyMoment';
@@ -24,10 +26,13 @@ import { defaultSettings, listenToMomentReminders, syncReminders, type ReminderS
 import { defaultPreferences, preferencesKey, readPreferences, type Preferences } from './preferences';
 import { clearWeekProgress, emptyReadingProgress, readReadingProgress, type DiscoverPosition, type MomentProgress, type MomentStage, type ReadingProgress } from './readingProgress';
 import { SettingsView, type SettingsSection } from './SettingsView';
-import { ParentsBackdrop, ParentsSettings, previewParentsOnWeb } from './ParentsSettings';
+import { LanternMark } from './SettingsHeader';
+import { ParentsHomeScene, ParentsSettings, previewParentsOnWeb } from './ParentsSettings';
 import { parentsLabels } from './ParentsLabels';
-import { ParentsChildCards, ParentsReading } from './ParentsChild';
+import { ChildHomeButton, hasChildTimeSettings, ParentsChildCards, ParentsReading } from './ParentsChild';
 import { DailyLessonCard, DailyLessonView } from './DailyLessonView';
+import { familyDayOn, familyActionKey, familyLabels, familyMessageOn } from './familyPlan';
+import { FamilyLetter, FamilyTogether } from './FamilyPlanViews';
 import { feedActivity, getChildFeed, getLessonToday, isAllowed, momentActivity, taskMoment, type ParentsChildState } from './parents';
 import { useParents } from './useParents';
 import { QuietShieldIntro } from './QuietShieldSettings';
@@ -68,18 +73,14 @@ function Opening() {
   const parentsState = parents.state;
   const config = parentsState.config;
   const childMode = parentsState.protected;
-  const tovaLimited = parentsState.tovaStatus !== 'allowed';
-  const childCanReadBible = childMode && !tovaLimited && config.bibleReading === true;
+  const childCanReadBible = childMode && config.bibleReading === true;
   const childItems = useMemo(() => childMode
     ? getChildFeed(lang).filter(item => isAllowed(config, feedActivity(item.id))) : undefined, [childMode, config, lang]);
   const childHasFeed = childItems === undefined || childItems.length > 0;
   const step = canOpenStep(requestedStep, parentsState, childHasFeed) ? requestedStep : 'home';
-  const setChildUsage = parents.setChildUsage;
-
-  useEffect(() => {
-    setChildUsage(childMode && step !== 'parents');
-  }, [childMode, setChildUsage, step]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
+  const [overviewEpisodeId, setOverviewEpisodeId] = useState<string | null>(null);
+  const [overviewSection, setOverviewSection] = useState<OverviewTestament | null>(null);
   const [bibleRequest, setBibleRequest] = useState<{ reference: string; editionLang: Lang; openInContext?: boolean; readOnly?: boolean } | null>(null);
   const storedJournal = useRef<JournalEntry[]>([]);
   const journalWrite = useRef<Promise<void>>(Promise.resolve());
@@ -101,6 +102,8 @@ function Opening() {
   const [ready, setReady] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [dockHeight, setDockHeight] = useState(0);
+  const [familyIntroHeight, setFamilyIntroHeight] = useState(0);
+  const [familyActionsHeight, setFamilyActionsHeight] = useState(0);
   const opacity = useRef(new Animated.Value(1)).current;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const transitioning = useRef(false);
@@ -111,9 +114,9 @@ function Opening() {
   const compactHeight = height < 700;
   const compact = compactWidth || compactHeight;
   const isDetailScreen = isDetailStep(step);
-  const artworkHeight = Math.max(height, step === 'home' || isDetailScreen ? 600 : step === 'morning' || step === 'midday' || step === 'evening' ? 620 : 580);
+  const artworkHeight = step === 'home' && childMode ? height
+    : Math.max(height, step === 'home' || isDetailScreen ? 600 : step === 'morning' || step === 'midday' || step === 'evening' ? 620 : 580);
   const figureBottom = step === 'meeting' ? Math.max(104 + bottom, dockHeight)
-    : step === 'home' ? (compactHeight ? 186 : 192) + bottom
     : step === 'morning' || step === 'midday' || step === 'evening' ? 370 + bottom
     : 104 + bottom;
   const dialogueTop = Math.max(top + 58, artworkHeight - figureBottom - getShepherdSize(width, artworkHeight) - 60);
@@ -140,7 +143,14 @@ function Opening() {
   }, [lang]);
 
   useEffect(() => listenToMomentReminders(setRequestedDestination), []);
-  useEffect(() => listenToAndroidLinks(setRequestedDestination), []);
+  const refreshParents = parents.refresh;
+  useEffect(() => listenToAndroidLinks(destination => {
+    if (destination === 'parents-task') {
+      void refreshParents().then(() => setRequestedDestination(destination));
+    } else {
+      setRequestedDestination(destination);
+    }
+  }), [refreshParents]);
 
   const openRequestedDestination = useEffectEvent((destination: TovaDestination) => {
     if (destination === 'shield') {
@@ -166,8 +176,8 @@ function Opening() {
       opacity.setValue(1);
       setStep(step);
     }
-    if (tovaLimited || (childMode && !childCanReadBible)) setBibleRequest(null);
-  }, [childCanReadBible, childMode, opacity, requestedStep, step, tovaLimited]);
+    if (childMode && !childCanReadBible) setBibleRequest(null);
+  }, [childCanReadBible, childMode, opacity, requestedStep, step]);
 
   useEffect(() => {
     if (!ready || !tovaAndroid) return;
@@ -324,6 +334,10 @@ function Opening() {
   function goTo(destination: Step, instant = false) {
     if (transitioning.current && !instant) return;
     const next = canOpenStep(destination, parentsState, childHasFeed) ? destination : 'home';
+    if (next !== 'bible-overview') {
+      setOverviewEpisodeId(null);
+      setOverviewSection(null);
+    }
     setProfileOpen(false);
     const id = ++transitionId.current;
     const sameHomeBackdrop = (step === 'home' && isDetailStep(next)) || (isDetailScreen && next === 'home');
@@ -367,7 +381,9 @@ function Opening() {
   }
 
   async function completeStory() {
-    if (childMode && config.external?.task.activityId === 'creation') await parents.complete('creation');
+    if (parentsState.externalStatus === 'task' && config.external?.task.activityId === 'creation') {
+      await parents.complete('creation');
+    }
     finishStory();
   }
 
@@ -426,11 +442,13 @@ function Opening() {
 
   function openParentsTask() {
     const task = config.external?.task;
-    if (parentsState.externalTaskDone || !task || task.kind === 'manual') {
+    if (parentsState.externalStatus !== 'task' || !task || task.kind === 'manual') {
       goTo('home', true);
     } else if (task.kind === 'moment') {
       const kind = taskMoment(config, getCurrentPeriod());
       if (kind) openMoment(kind, true);
+    } else if (task.kind === 'family') {
+      goTo('task-reading', true);
     } else if (task.activityId === 'creation') {
       goTo('creation', true);
     } else if (task.activityId?.startsWith('feed:')) {
@@ -479,6 +497,41 @@ function Opening() {
     }
   }
 
+  function openOverviewEpisode(id: string) {
+    const episode = getOverviewEpisode(id);
+    if (!episode) return;
+    const current = storedReadingProgress.current;
+    if (current.overview.lastEpisodeId !== id) {
+      saveReadingProgress({ ...current, overview: rememberEpisode(current.overview, id) });
+    }
+    setOverviewSection(episode.testament);
+    setOverviewEpisodeId(id);
+  }
+
+  function advanceOverviewEpisode(id: string, nextId?: string) {
+    const current = storedReadingProgress.current;
+    const completedIds = current.overview.completedIds.includes(id)
+      ? current.overview.completedIds : [...current.overview.completedIds, id];
+    const overview = rememberEpisode({ ...current.overview, completedIds }, nextId ?? id);
+    saveReadingProgress({ ...current, overview });
+    setOverviewEpisodeId(nextId ?? null);
+  }
+
+  function toggleOverviewBookmark(id: string) {
+    const current = storedReadingProgress.current;
+    const { bookmarks } = current.overview;
+    const next = bookmarks.includes(id) ? bookmarks.filter(saved => saved !== id) : [...bookmarks, id];
+    saveReadingProgress({ ...current, overview: { ...current.overview, bookmarks: next } });
+  }
+
+  function recordChapter(id: string) {
+    badges.recordChapter();
+    const current = storedReadingProgress.current;
+    const { chapters } = current.overview;
+    if (chapters.includes(id)) return;
+    saveReadingProgress({ ...current, overview: { ...current.overview, chapters: [...chapters, id] } });
+  }
+
   function toggleSavedVerse(id: string) {
     const previous = storedSavedVerses.current;
     const removing = previous.includes(id);
@@ -505,12 +558,11 @@ function Opening() {
   }
 
   function openBibleReference(reference: string) {
-    if (tovaLimited || (childMode && !childCanReadBible)) return;
+    if (childMode && !childCanReadBible) return;
     setBibleRequest({ reference, editionLang: lang, readOnly: childMode });
   }
 
   function openBibleContext(reference: string, edition: string) {
-    if (tovaLimited) return;
     const editionLang = edition === bibleEditions.ro.name ? 'ro' : edition === bibleEditions.en.name ? 'en' : lang;
     setBibleRequest({ reference, editionLang, openInContext: true });
   }
@@ -528,7 +580,7 @@ function Opening() {
 
   async function addJournalEntry(text: string, source?: JournalEntry['source'], reflectionDateKey?: string) {
     const trimmed = text.trim();
-    if (!trimmed && source?.type !== 'bible') return;
+    if (!trimmed && source?.type !== 'bible' && source?.type !== 'overview') return;
     const now = new Date();
     const dateKey = reflectionDateKey ?? getTovaDayKey(now);
     const id = `${now.getTime()}-${Math.random().toString(36).slice(2)}`;
@@ -563,7 +615,7 @@ function Opening() {
         savingEveningNote.current = false;
       }
     }
-    if (childMode && config.external) await parents.complete(momentActivity(kind));
+    if (parentsState.externalStatus === 'task') await parents.complete(momentActivity(kind));
     const log = storedDailyLog.current;
     const updated: DailyLog = {
       ...log,
@@ -607,19 +659,36 @@ function Opening() {
   const previousStep: Step = storyIndex > 0 ? storyOrder[storyIndex - 1] : 'meeting';
   const nextStep: Step | undefined = storyOrder[storyIndex + 1];
   const frameWidth = Math.min(width, 512);
+  const compactFamilyCards = frameWidth < 400;
   const isParentsScreen = step === 'parents';
+  const overviewEpisode = step === 'bible-overview' ? getOverviewEpisode(overviewEpisodeId) : undefined;
+  const overviewText = overviewLabels[lang];
   const isFamilyHome = step === 'home' && childMode;
-  const taskFeedId = config.external?.task.activityId?.replace(/^feed:/, '');
-  const lesson = getLessonToday(config);
+  const task = config.external?.task;
+  const taskFeedId = task?.kind === 'family' ? config.family?.storyId : task?.activityId?.slice('feed:'.length);
+  const familyNow = new Date();
+  const lesson = getLessonToday(config, familyNow);
+  const familyDay = childMode ? familyDayOn(config.familyPlan, familyNow) : null;
+  const familyProgress = familyDay ? parentsState.familyProgress?.[familyDay.day] : undefined;
+  const { text: dailyMessage, parentDay: parentMessageDay } = familyMessageOn(familyNow, lang, familyDay);
+  const messageVersion = parentMessageDay ? familyActionKey(parentMessageDay, 'message') : null;
+  const messageOpened = messageVersion !== null && familyProgress?.message === messageVersion;
+  const togetherFinished = !!familyDay?.together && familyProgress?.together === familyActionKey(familyDay, 'together');
+  const familyText = familyLabels[lang];
+  const childText = parentsLabels[lang];
   const homePeriod = canOpenStep(currentPeriod, parentsState, childHasFeed)
     ? currentPeriod : momentKinds.find(kind => canOpenStep(kind, parentsState, childHasFeed));
-  const childMomentDevotional = childMode && homePeriod
-    ? getDailyDevotional(homePeriod, lang, getTovaDay(clock))
-    : null;
-  const hasChildCards = childMode && (!!lesson || !!config.external || tovaLimited || parentsState.tovaRemaining !== null);
+  const canBrowseStories = canOpenStep('scroll', parentsState, childHasFeed);
+  const hasTimeSettings = childMode && hasChildTimeSettings(parentsState);
+  const showTimeOnHome = hasTimeSettings && parentsState.externalStatus === 'task';
   const homeIntroTop = Math.max(top + (compactHeight ? 54 : 68), compactHeight ? 56 : 76,
     showWinterHomeDecor ? garlandTop + winterGarlandHeight + 3 : 0);
   const dockBottom = Math.max(16, bottom + 10);
+  const familyDockBottom = compactHeight ? dockBottom : Math.max(dockBottom, Math.min(72, Math.round(height * 0.09)));
+  const familyIntroBottom = homeIntroTop + familyIntroHeight;
+  const familyDockTop = familyIntroBottom + 14;
+  const familyActionsTop = Math.max(familyDockTop, artworkHeight - familyDockBottom - (familyActionsHeight || 170));
+  const familyContentOverflows = familyDockTop + familyActionsHeight + familyDockBottom > height;
   const storySize = getStoryFigureSize(frameWidth, artworkHeight, step === 'rest' || Boolean(momentKind));
   // During the Genesis story, keep the shepherd anchored on the sandbank right above the bottom button
   // while the story card floats cleanly in the open upper sky so they never overlap on any screen size.
@@ -645,8 +714,12 @@ function Opening() {
       : t.eveningBtn;
   function renderHomeIntro(includeMood: boolean) {
     return (
-      <View style={[styles.homeIntro, compact && styles.homeIntroCompact, { top: homeIntroTop }]}>
-        <Text accessibilityRole="header" style={[styles.homeTitle, compact && styles.homeTitleCompact]}>{greetingText}</Text>
+      <View style={[styles.homeIntro, compact && styles.homeIntroCompact,
+        isFamilyHome ? { top: homeIntroTop } : { position: 'relative', marginTop: homeIntroTop }]}
+        onLayout={isFamilyHome ? event => setFamilyIntroHeight(event.nativeEvent.layout.height) : undefined}>
+        <Text accessibilityRole="header" style={[styles.homeTitle, compact && styles.homeTitleCompact]}>
+          {isFamilyHome ? greetingText + '!' : greetingText}
+        </Text>
         {includeMood && (
           <Text style={[styles.homeDescription, compact && styles.homeDescriptionCompact]}>
             {todayEntry?.[currentPeriod] ? t.homeDoneSub : t.homeIdleSub}
@@ -672,11 +745,11 @@ function Opening() {
   return (
     <SafeAreaView style={styles.safe} edges={['left', 'right']}>
       <StatusBar style={isParentsScreen ? 'dark' : 'light'} />
-      {bibleRequest && !tovaLimited && (
+      {bibleRequest && (
         <BibleReader key={`${lang}-${bibleRequest.editionLang}-${bibleRequest.reference}-${bibleRequest.openInContext}`}
           lang={lang} {...bibleRequest} reduceMotion={reduceMotion} onClose={() => setBibleRequest(null)}
           textSize={preferences.readerTextSize} onTextSizeChange={readerTextSize => updatePreferences({ readerTextSize })}
-          onFullChapterRead={bibleRequest.readOnly ? undefined : badges.recordChapter}
+          onFullChapterRead={bibleRequest.readOnly ? undefined : recordChapter}
           onSave={bibleRequest.readOnly ? undefined : (fragment, note) => addJournalEntry(note, {
             type: 'bible', ...fragment, edition: bibleEditions[bibleRequest.editionLang].name,
           })} />
@@ -687,6 +760,7 @@ function Opening() {
           onClose={() => setProfileOpen(false)}
           onBadges={childMode ? undefined : () => goTo('badges', true)}
           onSettings={childMode ? undefined : () => goTo('settings', true)}
+          childTime={hasTimeSettings ? { label: childText.time, onOpen: () => goTo('child-time', true) } : undefined}
           parentsActionLabel={t.parentsLabel}
           onParents={showParents ? () => goTo('parents', true) : undefined} />
       )}
@@ -721,22 +795,43 @@ function Opening() {
       )}
       {ready && parents.ready && isParentsScreen && (
         <ParentsSettings lang={lang} state={parentsState} save={parents.save} setMode={parents.setMode}
-          refresh={parents.refresh} updateProgress={parents.updateProgress} period={currentPeriod}
+          refresh={parents.refresh} updateProgress={parents.updateProgress} period={currentPeriod} now={familyNow}
           winter={preferences.winterDecor} appSettings={appSettings} onClose={() => goTo('home', true)} />
       )}
-      {ready && parents.ready && step !== 'scroll' && !isParentsScreen && (
+      {ready && parents.ready && overviewEpisode && (
+        <BibleOverviewEpisode key={overviewEpisode.id} episode={overviewEpisode} lang={lang}
+          completed={readingProgress.overview.completedIds.includes(overviewEpisode.id)}
+          bookmarked={readingProgress.overview.bookmarks.includes(overviewEpisode.id)}
+          onBookmark={() => toggleOverviewBookmark(overviewEpisode.id)}
+          textSize={preferences.readerTextSize} onTextSizeChange={readerTextSize => updatePreferences({ readerTextSize })}
+          onClose={() => setOverviewEpisodeId(null)} onReadBible={openBibleReference}
+          readerOpen={bibleRequest !== null}
+          onNext={advanceOverviewEpisode}
+          onSave={(fragment, note) => addJournalEntry(note, { ...fragment, type: 'overview', episodeId: overviewEpisode.id })} />
+      )}
+      {ready && parents.ready && step === 'bible-overview' && !overviewEpisode && (
+        <View pointerEvents="none" style={[styles.overviewBackdrop, { height }]}>
+          <Image source={require('./assets/onboarding/home-winter-evening.webp')} resizeMode="stretch"
+            style={{ width: '100%', height: '100%' }} accessible={false} />
+        </View>
+      )}
+      {ready && parents.ready && step !== 'scroll' && !isParentsScreen && !overviewEpisode && (
         <ScrollView
           ref={scroll}
           contentContainerStyle={styles.scroll}
+          scrollEnabled={!isFamilyHome || familyContentOverflows}
+          showsVerticalScrollIndicator={!isFamilyHome || familyContentOverflows}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets
         >
-          <Animated.View style={[styles.frame, isDetailScreen && styles.frameTop, { minHeight: artworkHeight, opacity }]}>
+          <Animated.View style={[styles.frame, isDetailScreen && styles.frameTop, step === 'home' && !childMode && styles.homeFrame,
+            { minHeight: artworkHeight, opacity }]}>
             <View style={[styles.sceneBackground, (isDetailScreen || isFamilyHome) && { bottom: undefined, height: artworkHeight }]}>
               {isFamilyHome ? (
-                <ParentsBackdrop period={currentPeriod} winter={preferences.winterDecor} />
-              ) : (
+                <ParentsHomeScene period={currentPeriod} winter={preferences.winterDecor} width={frameWidth}
+                  height={artworkHeight} introBottom={familyIntroBottom} actionsTop={familyActionsTop} />
+              ) : step !== 'bible-overview' && (
                 <ShepherdScene scene={scene} period={currentPeriod} winter={preferences.winterDecor}
                   height={artworkHeight} figureBottom={figureBottom} storyFigureBottom={groundedStoryBottom} reduceMotion={reduceMotion} />
               )}
@@ -793,6 +888,7 @@ function Opening() {
             </View>
 
             {step === 'home' && renderHomeIntro(!childMode)}
+            {step === 'home' && !childMode && <HomeShepherd period={currentPeriod} reduceMotion={reduceMotion} />}
 
             {chapter && step === 'rest' && (
               <View style={[styles.storyCardTop, compactWidth && styles.storyCardTopCompact, { top: Math.max(top + 68, 72) }]}>
@@ -818,8 +914,8 @@ function Opening() {
 
             <View style={[styles.chapter, compactWidth && styles.chapterCompact,
               isDetailScreen && { paddingTop: Math.max(76, top + 70) },
-              step === 'home' && hasChildCards && { paddingTop: Math.max(top + (tovaLimited ? 190 : 320), artworkHeight - 360) },
-              { paddingBottom: dockBottom },
+              isFamilyHome && { paddingTop: familyDockTop },
+              { paddingBottom: isFamilyHome ? familyDockBottom : dockBottom },
             ]} onLayout={(event) => setDockHeight(event.nativeEvent.layout.height)}>
               {chapter && (
                 <Reveal key="story" reduceMotion={reduceMotion} style={styles.content}>
@@ -839,58 +935,74 @@ function Opening() {
                 </Reveal>
               )}
 
-              {step === 'home' && (
-                <View style={[styles.homeActions, isFamilyHome && styles.familyHomeActions]}>
-                  {childMode && lesson && <DailyLessonCard lang={lang} lesson={lesson} onOpen={() => goTo('daily-lesson', true)} />}
-                  {childMode && homePeriod && childMomentDevotional && (
-                    <HomeAction
-                      label={parentsLabels[lang].versePrayer}
-                      onPress={() => openMoment(homePeriod, true)}
-                      evening={homePeriod === 'evening'}
-                      done={Boolean(todayEntry?.[homePeriod])}
-                      compact={compact}
-                    />
-                  )}
-                  {hasChildCards && <ParentsChildCards lang={lang} state={parentsState} onTask={openParentsTask} />}
-                  {!childMode && homePeriod && <HomeAction
+              {isFamilyHome && (
+                <View style={styles.familyHomeActions} onLayout={event => setFamilyActionsHeight(event.nativeEvent.layout.height)}>
+                  {lesson && <DailyLessonCard lang={lang} lesson={lesson} compact={compactFamilyCards} onOpen={() => goTo('daily-lesson', true)} />}
+                  <View style={styles.familyHomeShortcuts}>
+                    {(homePeriod || canBrowseStories) && (
+                      <View style={styles.familyShortcutRow}>
+                        {homePeriod && <ChildHomeButton kind="prayer" label={childText.versePrayer} description={familyText.homePrayerNote} compact={compactFamilyCards}
+                          hint={todayEntry?.[homePeriod] ? childText.versePrayerDone : undefined}
+                          onPress={() => openMoment(homePeriod, true)} />}
+                        {canBrowseStories && <ChildHomeButton kind="stories" label={t.parentsCatalog} description={familyText.homeStoriesNote}
+                          compact={compactFamilyCards} onPress={() => goTo('scroll', true)} />}
+                      </View>
+                    )}
+                    <View style={styles.familyShortcutRow}>
+                      <ChildHomeButton kind="letter" label={familyText.dailyMessage} unread={!!parentMessageDay && !messageOpened}
+                        description={parentMessageDay ? familyText.homeMessageNote : undefined} compact={compactFamilyCards}
+                        hint={parentMessageDay ? (messageOpened ? familyText.messageRead : familyText.letter) : undefined}
+                        onPress={() => goTo('family-letter', true)} />
+                      {familyDay?.together && <ChildHomeButton kind="together" label={familyText.together}
+                        description={familyText.homeTogetherNote} compact={compactFamilyCards}
+                        hint={togetherFinished ? familyText.togetherDone : familyText.invite} onPress={() => goTo('family-together', true)} />}
+                    </View>
+                    {showTimeOnHome && (
+                      <View style={styles.familyShortcutRow}>
+                        <ChildHomeButton kind="time" label={childText.time} onPress={() => goTo('child-time', true)} />
+                      </View>
+                    )}
+                  </View>
+                </View>
+              )}
+
+              {step === 'home' && !childMode && (
+                <View style={styles.homeActions}>
+                  {homePeriod && <HomeAction
                     label={resumeCurrent && homePeriod === currentPeriod ? t.resumeMoment : periodButtonLabel}
                     onPress={() => openMoment(homePeriod)}
                     evening={homePeriod === 'evening'}
                     done={!resumeCurrent && Boolean(todayEntry?.[homePeriod])}
                     compact={compact}
                   />}
-                  {canOpenStep('scroll', parentsState, childHasFeed) && <HomeTile
-                    label={childMode ? t.parentsCatalog : t.discoverTitle}
-                    description={childMode ? undefined : t.discoverSub}
+                  <HomeAction label={overviewText.title} hint={overviewText.homeDescription}
+                    onPress={() => goTo('bible-overview')} compact={compact} book />
+                  {canBrowseStories && <HomeTile
+                    label={t.discoverTitle}
+                    description={t.discoverSub}
                     onPress={() => goTo('scroll')}
-                    a11yLabel={childMode ? t.parentsCatalog : t.discoverA11y}
+                    a11yLabel={t.discoverA11y}
                     compact={compact}
-                    icon={childMode ? (
-                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ebc278" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        <Path d="M5 5.5h11.5a2 2 0 0 1 2 2V20H6a2.5 2.5 0 0 1 0-5h12.5M5 5.5a2 2 0 0 0-2 2v10m5-8h6" />
-                      </Svg>
-                    ) : (
+                    icon={(
                       <Svg width={18} height={18} viewBox="0 0 24 24">
                         <Circle cx="12" cy="12" r="9" fill="none" stroke="#ebc278" strokeWidth="1.9" />
                         <Path d="M 15.6 8.4 L 13.4 13.4 L 8.4 15.6 L 10.6 10.6 Z" fill="#ebc278" />
                       </Svg>
                     )}
                   />}
-                  {(!childMode || __DEV__) && (
-                    <View style={styles.homeLinks}>
-                      {!childMode && resumeOther && (
-                        <Pressable onPress={() => openMoment(resumeOther)} accessibilityRole="button" hitSlop={8}>
-                          <Text style={styles.homeLink}>{t.resumeMoment} · {t.periodShort[resumeOther]}</Text>
-                        </Pressable>
-                      )}
-                      {!childMode && <Pressable onPress={() => goTo('meeting')} accessibilityRole="button" hitSlop={8}>
-                        <Text style={styles.homeLink}>{t.replayStory}</Text>
-                      </Pressable>}
-                      {__DEV__ && <Pressable onPress={cyclePeriod} accessibilityRole="button" accessibilityLabel={t.changePeriodA11y} hitSlop={8}>
-                        <Text style={styles.homeLink}>Test: {periodShortLabel}</Text>
-                      </Pressable>}
-                    </View>
-                  )}
+                  <View style={styles.homeLinks}>
+                    {resumeOther && (
+                      <Pressable onPress={() => openMoment(resumeOther)} accessibilityRole="button" hitSlop={8}>
+                        <Text style={styles.homeLink}>{t.resumeMoment} · {t.periodShort[resumeOther]}</Text>
+                      </Pressable>
+                    )}
+                    <Pressable onPress={() => goTo('meeting')} accessibilityRole="button" hitSlop={8}>
+                      <Text style={styles.homeLink}>{t.replayStory}</Text>
+                    </Pressable>
+                    {__DEV__ && <Pressable onPress={cyclePeriod} accessibilityRole="button" accessibilityLabel={t.changePeriodA11y} hitSlop={8}>
+                      <Text style={styles.homeLink}>Test: {periodShortLabel}</Text>
+                    </Pressable>}
+                  </View>
                 </View>
               )}
 
@@ -927,10 +1039,29 @@ function Opening() {
                   onPrayerSavedChange={setPrayerSaved}
                   onReadVerse={openBibleReference}
                   onReadContext={openBibleContext}
+                  onOpenOverviewEpisode={id => {
+                    if (!getOverviewEpisode(id)) return;
+                    goTo('bible-overview', true);
+                    openOverviewEpisode(id);
+                  }}
                   onAddGoodThing={addJournalEntry}
                   onDeleteEntry={deleteJournalEntry}
                   onBack={() => goTo('home')}
                 />
+              )}
+
+              {step === 'bible-overview' && (
+                <BibleOverview lang={lang} progress={readingProgress.overview} onOpen={openOverviewEpisode} section={overviewSection}
+                  onContents={selected => {
+                    scroll.current?.scrollTo({ y: 0, animated: false });
+                    setOverviewSection(selected);
+                  }}
+                  onBack={() => {
+                    if (!overviewSection) return goTo('home');
+                    scroll.current?.scrollTo({ y: 0, animated: false });
+                    setOverviewSection(null);
+                  }}
+                  onReadBible={openBibleReference} />
               )}
 
               {step === 'mood' && (
@@ -940,13 +1071,26 @@ function Opening() {
               )}
 
               {step === 'daily-lesson' && lesson && (
-                <DailyLessonView key={lesson.day + lesson.storyId} lang={lang} lesson={lesson}
+                <DailyLessonView key={lesson.day + lesson.storyId} lang={lang} lesson={lesson} familyDay={familyDay}
                   onReadBible={childCanReadBible ? openBibleReference : undefined}
                   onAdvance={() => scroll.current?.scrollTo({ y: 0, animated: false })}
                   onSubmit={answer => parents.finishLesson(lesson, answer)} />
               )}
+              {step === 'family-together' && familyDay?.together && (
+                <FamilyTogether key={familyDay.day + ':' + familyActionKey(familyDay, 'together')} lang={lang} day={familyDay}
+                  onAdvance={() => scroll.current?.scrollTo({ y: 0, animated: false })}
+                  onFinish={async () => {
+                    await parents.recordFamilyAction(familyDay, 'together');
+                    goTo('home', true);
+                  }} />
+              )}
+              {step === 'family-letter' && (
+                <FamilyLetter key={getDateKey(familyNow) + ':' + (messageVersion ?? 'default')} lang={lang} message={dailyMessage}
+                  opened={messageOpened} onOpen={parentMessageDay ? () => parents.recordFamilyAction(parentMessageDay, 'message') : undefined} />
+              )}
+              {step === 'child-time' && <ParentsChildCards lang={lang} state={parentsState} onTask={openParentsTask} />}
               {step === 'task-reading' && taskFeedId && (
-                <ParentsReading lang={lang} storyId={taskFeedId} onReadBible={childCanReadBible ? openBibleReference : undefined} onFinish={async () => {
+                <ParentsReading lang={lang} storyId={taskFeedId} onReadBible={childCanReadBible ? openBibleReference : undefined} onFinish={task?.kind === 'family' ? undefined : async () => {
                   await parents.complete(feedActivity(taskFeedId));
                   goTo('home', true);
                 }} />
@@ -967,23 +1111,28 @@ function Opening() {
 
 function isDetailStep(step: Step) {
   return step === 'saved' || step === 'settings' || step === 'parents' || step === 'mood' || step === 'badges' ||
-    step === 'task-reading' || step === 'daily-lesson';
+    step === 'task-reading' || step === 'daily-lesson' || step === 'family-together' || step === 'family-letter' ||
+    step === 'child-time' || step === 'bible-overview';
 }
 
 function canOpenStep(step: Step, state: ParentsChildState, hasFeed: boolean) {
-  if (!state.protected) return step !== 'task-reading' && step !== 'daily-lesson';
+  if (!state.protected) return step !== 'task-reading' && step !== 'daily-lesson' && step !== 'family-together' &&
+    step !== 'family-letter' && step !== 'child-time';
   const { config } = state;
   const task = config.external?.task;
-  if (step === 'home' || step === 'parents') return true;
+  if (step === 'home' || step === 'parents' || step === 'family-letter') return true;
   if (step === 'daily-lesson') return !!getLessonToday(config);
-  if (step === 'task-reading') return task?.kind === 'activity' && !!task.activityId?.startsWith('feed:') && isAllowed(config, task.activityId);
+  if (step === 'family-together') return !!familyDayOn(config.familyPlan, new Date())?.together;
+  if (step === 'child-time') return hasChildTimeSettings(state);
+  if (step === 'task-reading') {
+    if (state.externalStatus !== 'task') return false;
+    if (task?.kind === 'family') return !!config.family && isAllowed(config, feedActivity(config.family.storyId));
+    return task?.kind === 'activity' && !!task.activityId?.startsWith('feed:') && isAllowed(config, task.activityId);
+  }
+  if (step === 'scroll') return hasFeed;
   const moment = momentKinds.find(kind => step === kind);
   const activity = moment ? momentActivity(moment) : isStoryFlow(step) ? 'creation' : step;
-  if (!isAllowed(config, activity) && (moment || activity === 'creation' || step === 'mood')) return false;
-  if (step === 'scroll') return hasFeed && state.tovaStatus === 'allowed';
-  if (moment && isAllowed(config, activity)) return true;
-  return !state.externalTaskDone && ((!!moment && task?.kind === 'moment') ||
-    (task?.kind === 'activity' && task.activityId === activity));
+  return Boolean(moment || activity === 'creation' || step === 'mood') && isAllowed(config, activity);
 }
 
 function isStoryFlow(step: Step) {
@@ -1132,7 +1281,7 @@ function HomeTile({ label, description, a11yLabel, icon, compact, onPress }: {
     >
       <View style={styles.discoverLeft}>
         {icon}
-        <View>
+        <View style={styles.tileCopy}>
           <Text style={styles.discoverTitle}>{label}</Text>
           {description && <Text style={styles.discoverSub}>{description}</Text>}
         </View>
@@ -1142,37 +1291,20 @@ function HomeTile({ label, description, a11yLabel, icon, compact, onPress }: {
   );
 }
 
-function LanternMark({ size }: { size: number }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  return (
-      <Svg width={size} height={size} viewBox="0 0 32 32">
-        <Defs>
-          <RadialGradient id={`${id}glow`} cx="50%" cy="56%" r="48%">
-            <Stop offset="0" stopColor="#ffe7a3" stopOpacity="0.85" />
-            <Stop offset="0.55" stopColor="#f0ad4e" stopOpacity="0.28" />
-            <Stop offset="1" stopColor="#f0ad4e" stopOpacity="0" />
-          </RadialGradient>
-          <SvgGradient id={`${id}glass`} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#fff4cf" />
-            <Stop offset="0.55" stopColor="#f5c062" />
-            <Stop offset="1" stopColor="#d98b34" />
-          </SvgGradient>
-        </Defs>
-        <Circle cx="16" cy="17.5" r="14" fill={`url(#${id}glow)`} />
-        <Path d="M 13.5 7.5 A 2.5 2.5 0 0 1 18.5 7.5" fill="none" stroke="#d8b680" strokeWidth="1.7" strokeLinecap="round" />
-        <Path d="M 10.2 10.6 C 11.4 8.6 20.6 8.6 21.8 10.6 Z" fill="#8b6239" stroke="#d8b680" strokeWidth="0.9" />
-        <Rect x="11" y="10.8" width="10" height="12.4" rx="3.4" fill={`url(#${id}glass)`} stroke="#a3723d" strokeWidth="1.2" />
-        <Path d="M 16 13.2 C 17.6 15.2 18.1 16.9 18.1 18.1 A 2.1 2.1 0 1 1 13.9 18.1 C 13.9 16.9 14.4 15.2 16 13.2 Z" fill="#fffbe8" />
-        <Rect x="9.6" y="22.8" width="12.8" height="2.7" rx="1.35" fill="#8b6239" stroke="#d8b680" strokeWidth="0.8" />
-      </Svg>
-  );
-}
-
-function HomeAction({ label, onPress, evening = false, done = false, compact = false }: { label: string; onPress: () => void; evening?: boolean; done?: boolean; compact?: boolean }) {
+function HomeAction({ label, hint, onPress, evening = false, book = false, done = false, compact = false }: {
+  label: string;
+  hint?: string;
+  onPress: () => void;
+  evening?: boolean;
+  book?: boolean;
+  done?: boolean;
+  compact?: boolean;
+}) {
   const sunRays = [0, 45, 90, 135, 180, 225, 270, 315];
   const badgeSize = compact ? 30 : 36;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.homeButton, compact && styles.homeButtonCompact]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress}
+      style={[styles.homeButton, compact && styles.homeButtonCompact]}>
       {({ pressed }) => (
         <View style={[
           styles.homeButtonBody,
@@ -1183,7 +1315,10 @@ function HomeAction({ label, onPress, evening = false, done = false, compact = f
           <View pointerEvents="none" style={styles.homeBadge}>
             <Svg width={badgeSize} height={badgeSize} viewBox="0 0 40 40">
               <Circle cx="20" cy="20" r="17" fill={evening ? '#425640' : '#d6a45c'} />
-              {evening ? (
+              {book ? (
+                <Path d="M20 14Q16 11 10 13V27Q16 25 20 28Q24 25 30 27V13Q24 11 20 14ZM20 14V28"
+                  fill="none" stroke="#fff8e3" strokeWidth={2} strokeLinejoin="round" />
+              ) : evening ? (
                 <Path
                   d="M 22.8 11.8 A 7.6 7.6 0 1 0 26.8 25.1 A 6.2 6.2 0 1 1 22.8 11.8 Z"
                   fill="#fff5dc"
@@ -1240,7 +1375,9 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1 },
   frame: { flex: 1, width: '100%', maxWidth: 512, alignSelf: 'center', justifyContent: 'flex-end' },
   frameTop: { justifyContent: 'flex-start' },
+  homeFrame: { flexBasis: 'auto', flexShrink: 0, justifyContent: 'flex-start' },
   sceneBackground: { ...StyleSheet.absoluteFill },
+  overviewBackdrop: { position: 'absolute', top: 0, width: '100%', maxWidth: 512, alignSelf: 'center' },
   header: { position: 'absolute', left: 23, right: 23, zIndex: 2, gap: 9 },
   headerCompact: { left: 14, right: 14 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -1304,8 +1441,8 @@ const styles = StyleSheet.create({
   storyCardTopCompact: { left: 16, right: 16 },
   storyCardSide: { position: 'absolute', zIndex: 2 },
   panel: { width: '100%' },
-  homeButton: { width: '100%', marginBottom: 8 },
-  homeButtonCompact: { marginBottom: 6 },
+  homeButton: { width: '100%', marginBottom: 6 },
+  homeButtonCompact: { marginBottom: 4 },
   homeButtonBody: {
     minHeight: 58,
     borderRadius: 29,
@@ -1347,8 +1484,8 @@ const styles = StyleSheet.create({
   panelQuoteCompact: { fontSize: 19, lineHeight: 25 },
   panelNote: { color: '#6b5e50', fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, textAlign: 'center', marginTop: 2 },
   panelNoteCompact: { fontSize: 13.5, lineHeight: 19 },
-  homeIntro: { position: 'absolute', top: 82, left: 28, right: 28, alignItems: 'center', gap: 12, zIndex: 2 },
-  homeIntroCompact: { left: 18, right: 18, gap: 6 },
+  homeIntro: { position: 'absolute', left: 0, right: 0, paddingHorizontal: 28, alignItems: 'center', gap: 12, zIndex: 2 },
+  homeIntroCompact: { paddingHorizontal: 18, gap: 6 },
   homeTitle: { color: '#fff8e6', fontFamily: fonts.semibold, fontSize: 38, lineHeight: 44, textAlign: 'center',
     textShadowColor: '#18231fb0', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 8 },
   homeTitleCompact: { fontSize: 28, lineHeight: 33 },
@@ -1356,10 +1493,12 @@ const styles = StyleSheet.create({
     textShadowColor: '#1b2926ed', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 7 },
   homeDescriptionCompact: { fontSize: 14.5, lineHeight: 20 },
   homeActions: { alignItems: 'center', gap: 3, paddingVertical: 5 },
-  familyHomeActions: { gap: 9 },
+  familyHomeActions: { gap: 8 },
+  familyHomeShortcuts: { gap: 7 },
+  familyShortcutRow: { flexDirection: 'row', gap: 8 },
   homeLinks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 16 },
   homeButtonText: { color: '#4b3215', fontFamily: fonts.semibold, fontSize: 17, textAlign: 'center',
-    paddingLeft: 56, paddingRight: 20, paddingVertical: 17 },
+    paddingHorizontal: 48, paddingVertical: 14 },
   homeButtonTextCompact: { fontSize: 15.5, paddingLeft: 46, paddingRight: 16, paddingVertical: 12 },
   homeButtonTextEvening: { color: '#fff8e7' },
   discoverButton: {
@@ -1376,7 +1515,8 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   discoverButtonCompact: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 17, marginBottom: 1 },
-  discoverLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  discoverLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  tileCopy: { flex: 1 },
   discoverTitle: { color: '#fff8e7', fontFamily: fonts.semibold, fontSize: 15, lineHeight: 18 },
   discoverSub: { color: '#e8d7b7c8', fontFamily: fonts.regular, fontSize: 11, lineHeight: 14 },
   discoverArrow: { color: '#ebc278', fontFamily: fonts.semibold, fontSize: 22, lineHeight: 24 },
