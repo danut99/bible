@@ -45,14 +45,20 @@ jobs:
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install --clean
 
-      - name: Build APK
+      - name: Build Release APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Verify JavaScript bundle
+        run: |
+          unzip -l android/app/build/outputs/apk/release/app-release.apk | grep index.android.bundle
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: tova-android-${{ github.sha }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: tova-android-release-${{ github.sha }}
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 90
