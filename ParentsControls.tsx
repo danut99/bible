@@ -7,11 +7,11 @@ import { strings, type Lang } from './i18n';
 import { lessonQuizzes } from './lessonQuizzes';
 import {
   allDaySchedule, configConflict, feedActivity, findCatalogMatches, formatScheduleTime, getChildFeed,
-  getDefaultLessonId, getLessonOptions, getLessonToday, getParentsCatalog, initialDailyMinutes, isAllowed, parseScheduleTime, type ExternalRule, type ParentsChildState,
+  getDefaultLessonId, getLessonOptions, getLessonToday, getParentsCatalog, initialDailyMinutes, isAllowed, overviewActivity, overviewRewardMax, overviewRewardMinutes, parseScheduleTime, type ExternalRule, type ParentsChildState,
   type ParentsConfig, type ParentsTask, type ParentsUsage, type Schedule,
 } from './parents';
 import { parentsLabels } from './ParentsLabels';
-import { fonts, PlushButton } from './Plush';
+import { decorativeSvgProps, fonts, PlushButton } from './Plush';
 import { parentsAndroid, type ParentsProgressAction } from './tovaAndroid';
 
 type EditorProps = {
@@ -93,7 +93,7 @@ function Disclosure({ label, description, expanded, onPress }: {
         {!!description && <Text style={parentsStyles.caption}>{description}</Text>}
       </View>
       <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#45604c" strokeWidth="2"
-        strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+        strokeLinecap="round" strokeLinejoin="round" {...decorativeSvgProps}>
         <Path d={expanded ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
       </Svg>
     </Pressable>
@@ -303,7 +303,7 @@ function StoryPickerButton({ icon, label, onPress, disabled }: {
     <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [storyPickerStyles.button, pressed && parentsStyles.checked, disabled && parentsStyles.disabled]}>
       <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="#315444" strokeWidth="2"
-        strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+        strokeLinecap="round" strokeLinejoin="round" {...decorativeSvgProps}>
         <Path d={storyPickerIcons[icon]} />
       </Svg>
     </Pressable>
@@ -537,7 +537,9 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
   const [schedule, setSchedule] = useState(() => scheduleDraft(config.external?.schedule ?? allDaySchedule));
   const [limit, setLimit] = useState(() => limitDraft(config.external?.minutes ?? initialDailyMinutes));
   const [task, setTask] = useState<ParentsTask>(config.external?.task ?? { kind: 'moment' });
+  const [unlockLesson, setUnlockLesson] = useState(config.external?.unlockLesson === true);
   const taskKinds: ParentsTask['kind'][] = ['moment', 'activity'];
+  if (isAllowed(config, overviewActivity)) taskKinds.push('overview');
   const savedKind = config.external?.task.kind;
   if (savedKind === 'family' || savedKind === 'manual') taskKinds.push(savedKind);
   const [apps, setApps] = useState<{ id: string; label: string }[]>([]);
@@ -583,7 +585,11 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
         op.setMessage(t.externalInvalid);
         return;
       }
-      external = { packages: selected, schedule: window, minutes, task: { ...task, title: task.title?.trim() } };
+      if (unlockLesson && !getLessonToday(config)) {
+        op.setMessage(t.unlockLessonMissing);
+        return;
+      }
+      external = { packages: selected, schedule: window, minutes, task: { ...task, title: task.title?.trim() }, unlockLesson };
     }
     const next = { ...config, external };
     if (configConflict(next)) {
@@ -637,11 +643,33 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
             </>
           )}
           <DailyLimit lang={lang} draft={limit} onChange={setLimit} disabled={op.busy} />
+          <ParentToggle label={t.unlockLesson} checked={unlockLesson} onChange={setUnlockLesson} disabled={op.busy} />
+          {unlockLesson && <Text style={parentsStyles.body}>{t.unlockLessonHelp}</Text>}
           <Text accessibilityRole="header" style={parentsStyles.subtitle}>{t.task}</Text>
           <Text style={parentsStyles.body}>{t.afterLimitHelp}</Text>
           {taskKinds.map(kind => (
-            <Choice key={kind} label={t[kind]} checked={task.kind === kind} radio onPress={() => setTask({ kind })} />
+            <Choice key={kind} label={t[kind]} checked={task.kind === kind} radio
+              onPress={() => setTask(kind === 'overview' ? { kind, minutes: overviewRewardMinutes, max: overviewRewardMax } : { kind })} />
           ))}
+          {task.kind === 'overview' && (
+            <>
+              <Text style={parentsStyles.body}>{t.overviewHelp}</Text>
+              <Text style={parentsStyles.subtitle}>{t.overviewMinutes}</Text>
+              <View style={parentsStyles.choiceRow}>
+                {[10, 15, 20, 30].map(minutes => (
+                  <Choice key={minutes} label={`${minutes} min`} checked={(task.minutes ?? overviewRewardMinutes) === minutes} radio
+                    onPress={() => setTask({ ...task, minutes })} />
+                ))}
+              </View>
+              <Text style={parentsStyles.subtitle}>{t.overviewMax}</Text>
+              <View style={parentsStyles.choiceRow}>
+                {[1, 2, 3].map(max => (
+                  <Choice key={max} label={String(max)} checked={(task.max ?? overviewRewardMax) === max} radio
+                    onPress={() => setTask({ ...task, max })} />
+                ))}
+              </View>
+            </>
+          )}
           {task.kind === 'activity' && <CatalogPicker lang={lang} label={t.chooseActivity} value={task.activityId ?? ''}
             items={activities} onChange={activityId => setTask({ kind: 'activity', activityId })} />}
           {task.kind === 'manual' && <ParentInput label={t.taskTitle} value={task.title ?? ''} maxLength={120}
@@ -684,7 +712,7 @@ function ExternalTime({ lang, state, save, token, setup, onSetup, updateProgress
 }
 
 export function externalStatusLabel(status: ParentsChildState['externalStatus'], lang: Lang) {
-  return status === 'off' ? '' : parentsLabels[lang][status === 'task' ? 'waiting' : status];
+  return status === 'off' ? '' : parentsLabels[lang][status === 'task' ? 'waiting' : status === 'lesson' ? 'lessonFirst' : status];
 }
 
 export function UsageReport({ report, lang }: { report: ParentsUsage; lang: Lang }) {
@@ -716,6 +744,7 @@ export function UsageReport({ report, lang }: { report: ParentsUsage; lang: Lang
 }
 
 export const parentsStyles = StyleSheet.create({
+  choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   title: { color: '#253c30', fontFamily: fonts.semibold, fontSize: 24, lineHeight: 28 },
   subtitle: { color: '#293f32', fontFamily: fonts.semibold, fontSize: 18, lineHeight: 23 },
   body: { color: '#46564a', fontFamily: fonts.medium, fontSize: 15, lineHeight: 20 },

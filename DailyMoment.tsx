@@ -9,7 +9,7 @@ import { getDevotionalById, getWeekDays, type DailyDevotional, type DailyLog, ty
 import { detailStyles } from './detailStyles';
 import { strings, type Lang } from './i18n';
 import type { Mood } from './moodMoments';
-import { fonts, PlushButton } from './Plush';
+import { decorativeSvgProps, fonts, PlushButton } from './Plush';
 import { formatShareMessage, shareText } from './share';
 import { useVerseImageShare } from './ShareCard';
 import { useReadAloud } from './useReadAloud';
@@ -90,7 +90,7 @@ export function WeekLights({ log, lang, today, calendarOnly = false }: { log: Da
             <View key={key} style={styles.weekDay} accessible accessibilityLabel={dayLabel}>
               {isToday ? (
                 <View style={styles.calendarStar} accessible={false}>
-                  <Svg width="100%" height="100%" viewBox="0 0 32 32" accessible={false}>
+                  <Svg width="100%" height="100%" viewBox="0 0 32 32" {...decorativeSvgProps}>
                     <Path d="M14.4 3.6q1.6-3.1 3.2 0l3.9 6.7 7.7 1.2q3.3.6 1 3.1l-5.7 5.3 1.2 7.8q.6 3.3-2.5 2l-7.2-3.4-7.2 3.4q-3.1 1.3-2.5-2l1.2-7.8-5.7-5.3q-2.3-2.5 1-3.1l7.7-1.2Z"
                       fill="#ffd974" stroke="#fff4dc" strokeWidth={1.2} strokeLinejoin="round" />
                     <Circle cx={11.8} cy={15.5} r={1.15} fill="#674921" />

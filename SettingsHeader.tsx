@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { fonts } from './Plush';
+import { decorativeSvgProps, fonts } from './Plush';
 
 export const settingsDisplayFont = Platform.OS === 'android' ? 'serif' : 'Georgia';
 
@@ -17,7 +17,7 @@ export function ParentDashboardHeader({ title, badge, closeLabel, onClose }: {
     <View style={[styles.heading, stacked && styles.stackedHeading]}>
       <Text accessibilityRole="header" style={[styles.title, width < 390 && styles.compactTitle]}>{title}</Text>
       <View style={styles.badge}>
-        <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="#795520" strokeWidth={2} accessible={false}>
+        <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="#795520" strokeWidth={2} {...decorativeSvgProps}>
           <Path d="M7 10V7a5 5 0 1 1 10 0v3M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm7 4v3" />
         </Svg>
         <Text style={styles.badgeText}>{badge}</Text>
@@ -38,7 +38,7 @@ export function ParentDashboardHeader({ title, badge, closeLabel, onClose }: {
           <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose}
             style={({ pressed }) => [styles.close, pressed && styles.dimmed]}>
             <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="#fff5db"
-              strokeWidth={1.8} strokeLinecap="round" accessible={false}>
+              strokeWidth={1.8} strokeLinecap="round" {...decorativeSvgProps}>
               <Path d="m6 6 12 12M6 18 18 6" />
             </Svg>
           </Pressable>
@@ -52,7 +52,7 @@ export function ParentDashboardHeader({ title, badge, closeLabel, onClose }: {
 export function LanternMark({ size }: { size: number }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" accessible={false}>
+    <Svg width={size} height={size} viewBox="0 0 32 32" {...decorativeSvgProps}>
       <Defs>
         <RadialGradient id={`${id}glow`} cx="50%" cy="56%" r="48%">
           <Stop offset="0" stopColor="#ffe7a3" stopOpacity="0.85" />

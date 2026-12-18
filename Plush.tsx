@@ -1,10 +1,13 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 export const fonts = {
   regular: 'Baloo2_400Regular',
   medium: 'Baloo2_500Medium',
   semibold: 'Baloo2_600SemiBold',
 } as const;
+
+// react-native-svg forwards `accessible` to the DOM on web, where it is not a valid attribute.
+export const decorativeSvgProps = Platform.OS === 'web' ? {} : { accessible: false as const };
 
 export type PlushTone = 'honey' | 'moss';
 

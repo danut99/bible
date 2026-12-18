@@ -47,6 +47,7 @@ class QuietShieldService : Service() {
   private var lastCheckedAt = 0L
   private var lastElapsed = 0L
   private var charging: ParentsRules.External? = null
+  private var chargingLimit: String? = null
   private var canPause = emptySet<String>()
   private var lastParental = emptySet<String>()
   private var checkedPackagesAt = 0L
@@ -83,27 +84,37 @@ class QuietShieldService : Service() {
         }
         lastParental = parental
         val previous = charging
-        val duration = readForegroundApp(now, clockStable,
-          if (previous != null && interactive) parental.intersect(canPause) else emptySet(),
+        val previousLimit = chargingLimit
+        val previousPackage = foregroundPackage
+        val parentalBillable = if (previous != null && interactive) parental.intersect(canPause) else emptySet()
+        val limitBillable = if (previousLimit != null && interactive) ShieldLimits.packagesOf(previousLimit) else emptySet()
+        val duration = readForegroundApp(now, clockStable, parentalBillable + limitBillable,
           minOf(now, previous?.closes ?: now))
-        if (previous != null && interactive && clockStable) {
-          val bounded = minOf(duration, (elapsed - lastElapsed).coerceIn(0, 2_000))
+        val bounded = minOf(duration, (elapsed - lastElapsed).coerceIn(0, 2_000))
+        if (previous != null && interactive && clockStable && previousPackage in parentalBillable) {
           ParentsRules.chargeExternal(this@QuietShieldService, previous, bounded, lastCheckedAt)
         }
+        if (previousLimit != null && interactive && clockStable && previousPackage in limitBillable) {
+          ShieldLimits.charge(this@QuietShieldService, previousLimit, bounded)
+        }
         val activePackage = foregroundPackage
+        val limitLabel = ShieldLimits.labelOf(activePackage)?.takeIf { activePackage in quiet }
+        val limitRemaining = limitLabel?.let { ShieldLimits.remaining(this@QuietShieldService, it) }
         val rule = if (interactive && parental.isNotEmpty()) ParentsRules.external(this@QuietShieldService, now) else null
         when {
           !interactive || activePackage == null -> hideOverlay()
           activePackage in parental && activePackage in canPause && rule != null -> {
             when (rule.status) {
-              "outside", "task", "exhausted" -> showOverlay(activePackage, rule)
+              "outside", "lesson", "task", "exhausted" -> showOverlay(activePackage, rule)
               else -> hideOverlay()
             }
           }
           activePackage in quiet && !currentMomentCompleted() && ParentsRules.quietMomentAvailable(this@QuietShieldService) -> showOverlay(activePackage)
+          limitLabel != null && limitRemaining == 0L -> showOverlay(activePackage, limit = limitLabel)
           else -> hideOverlay()
         }
         charging = rule?.takeIf { it.status == "allowed" && overlay == null }
+        chargingLimit = limitLabel?.takeIf { interactive && overlay == null && limitRemaining != null && limitRemaining > 0L }
       } catch (_: SecurityException) {
         stopSelf()
         return
@@ -218,9 +229,10 @@ class QuietShieldService : Service() {
       .build()
   }
 
-  private fun showOverlay(activePackage: String, parent: ParentsRules.External? = null) {
+  private fun showOverlay(activePackage: String, parent: ParentsRules.External? = null, limit: String? = null) {
     val localized = tovaLanguage()
-    val key = "${parent?.status}:${parent?.task}:${parent?.title}:${parent?.reset}:${localized.resources.configuration.locales[0]}"
+    val canEarn = limit != null && ShieldLimits.canEarn(this)
+    val key = "${parent?.status}:${parent?.task}:${parent?.title}:${parent?.reset}:$limit:$canEarn:${localized.resources.configuration.locales[0]}"
     val previous = overlay
     if (overlayKey == key && previous != null) {
       requestOverlayAudioFocus(activePackage)
@@ -234,6 +246,7 @@ class QuietShieldService : Service() {
       view.findViewById<TextView>(R.id.tova_shield_heading_view).setText(R.string.tova_parents_overlay_title)
       val reason = when (parent.status) {
         "outside" -> localized.getString(R.string.tova_parents_outside)
+        "lesson" -> localized.getString(R.string.tova_parents_lesson)
         "exhausted" -> {
           val reset = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT,
             localized.resources.configuration.locales[0]).format(Date(parent.reset))
@@ -243,18 +256,26 @@ class QuietShieldService : Service() {
           "manual" -> localized.getString(R.string.tova_parents_manual, parent.title)
           "family" -> localized.getString(R.string.tova_parents_family)
           "activity" -> localized.getString(R.string.tova_parents_activity)
+          "overview" -> localized.getString(R.string.tova_parents_overview, parent.reward)
           else -> localized.getString(R.string.tova_parents_moment)
         }
       }
       view.findViewById<TextView>(R.id.tova_shield_reason).text = if (parent.status == "task") {
         localized.getString(R.string.tova_parents_after_limit, reason)
       } else reason
-      if (parent.status == "task" && parent.task != "manual") button.setText(R.string.tova_parents_open_task)
+      if (parent.status == "lesson" || (parent.status == "task" && parent.task != "manual")) button.setText(R.string.tova_parents_open_task)
       else button.visibility = View.GONE
+    } else if (limit != null) {
+      view.findViewById<View>(R.id.tova_shield_quote).visibility = View.GONE
+      view.findViewById<TextView>(R.id.tova_shield_heading_view).setText(R.string.tova_parents_overlay_title)
+      view.findViewById<TextView>(R.id.tova_shield_reason).text = if (canEarn) {
+        localized.getString(R.string.tova_shield_limit_earn, limit, ShieldLimits.rewardMinutes(this))
+      } else localized.getString(R.string.tova_shield_limit_done, limit)
+      if (canEarn) button.setText(R.string.tova_shield_open_overview) else button.visibility = View.GONE
     }
     button.setOnClickListener {
-      tovaIntent(if (parent != null) "parents/task" else "moment/current")?.let { intent ->
-        if (parent == null) {
+      tovaIntent(if (parent != null) "parents/task" else if (limit != null) "overview/next" else "moment/current")?.let { intent ->
+        if (parent == null && limit == null) {
           val prefs = tovaPreferences()
           prefs.edit().putInt("stillnessChoices", prefs.getInt("stillnessChoices", 0) + 1).apply()
         }

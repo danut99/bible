@@ -1,11 +1,12 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
-import { useEffect, useState } from 'react';
-import { BackHandler, Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, BackHandler, Easing, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BibleReaderLink } from './BibleReader';
 import BibleReadingText from './BibleReadingText';
 import type { BibleFragment } from './bible';
+import { overviewQuizzes } from './overviewQuizzes';
 import { getOverviewPassages, getOverviewResumes, overviewEpisodes, overviewLabels, overviewTestaments, type OverviewProgress, type OverviewTestament } from './bibleOverview';
 import { detailStyles } from './detailStyles';
 import { strings, type Lang } from './i18n';
@@ -27,22 +28,10 @@ const episodeScenes: Record<string, number> = {
 
 type Episode = (typeof overviewEpisodes)[number];
 
-function ReadCheck() {
+function ReadCheck({ size = 15 }: { size?: number }) {
   return (
-    <Svg aria-hidden width={15} height={15} viewBox="0 0 16 16">
+    <Svg aria-hidden width={size} height={size} viewBox="0 0 16 16">
       <Path d="M2.5 8.5 6.2 12 13.5 4" fill="none" stroke="#fff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
-function StoryRibbon() {
-  return (
-    <Svg aria-hidden width={44} height={61} viewBox="0 0 44 61" style={styles.storyRibbon}>
-      <Path d="M2 0H43V61L22 51 2 61Z" fill="#362309" opacity={0.38} />
-      <Path d="M2 0H42V57L22 47 2 57Z" fill="#f3bb5a" stroke="#ffe2a0" strokeWidth={1.5} />
-      <Path d="M6 0V50L22 42 38 50V0" fill="none" stroke="#a46326" strokeDasharray="3 2" />
-      <Path d="M22 9 26 18 36 19 29 26 31 36 22 31 13 36 15 26 8 19 18 18Z"
-        fill="#855022" stroke="#ffdf91" strokeWidth={1.5} strokeLinejoin="round" />
     </Svg>
   );
 }
@@ -53,11 +42,12 @@ export function BibleOverview({ lang, progress, onOpen, onReadBible, section, on
   section: OverviewTestament | null;
   onContents: (selected: OverviewTestament) => void;
   onBack: () => void;
-  onReadBible: (reference: string) => void;
+  onReadBible?: (reference: string) => void;
   onOpen: (id: string) => void;
 }) {
   const t = overviewLabels[lang];
   const [choosing, setChoosing] = useState(false);
+  const [tab, setTab] = useState<'stories' | 'chapters'>('stories');
   const resumes = getOverviewResumes(progress);
   const resume = resumes[0] ?? overviewEpisodes.find(episode => !progress.completedIds.includes(episode.id));
   const completed = overviewEpisodes.filter(episode => progress.completedIds.includes(episode.id)).length;
@@ -76,83 +66,136 @@ export function BibleOverview({ lang, progress, onOpen, onReadBible, section, on
   }, [onBack]);
 
   if (section) {
-    const { episodes, code } = section;
-    const { book, part } = section[lang];
-    const numbers = episodes.flatMap(item => item.chapters.flat());
+    const sectionEpisodes = overviewEpisodes.filter(episode => episode.testament === section);
+    const chapterKeys = section.books.flatMap(({ code, episodes }) =>
+      episodes.flatMap(item => item.chapters.flat().map(number => `${code}.${number}`)));
+    const readEpisodesCount = sectionEpisodes.filter(episode => progress.completedIds.includes(episode.id)).length;
+    const totalChaptersRead = chapterKeys.filter(key => progress.chapters.includes(key)).length;
     return (
       <View style={styles.overview}>
         <Pressable accessibilityRole="button" onPress={onBack} style={styles.contentsBack}>
           <Text style={styles.headerButtonText}>‹ {t.sections}</Text>
         </Pressable>
         <Text accessibilityRole="header" style={detailStyles.heading}>{t[section.id]}</Text>
-        <View style={styles.ribbon}>
-          <View style={styles.tagStitch} />
-          <Text style={styles.ribbonText}>{part} · {book} {numbers[0]}–{numbers.at(-1)}</Text>
-        </View>
-        {episodes.map((episode, index) => {
-          const read = progress.completedIds.includes(episode.id);
-          const current = resumes.some(option => option.id === episode.id);
-          const chapters = episode.chapters.flat();
-          const countRead = chapters.filter(number => progress.chapters.includes(`${code}.${number}`)).length;
-          const scene = episodeScenes[episode.id] ? (
-            <Image accessible={false} style={styles.scene} source={episodeScenes[episode.id]} />
-          ) : (
-            <Image source={illustrations} accessible={false} resizeMode="stretch"
-              style={[styles.thumbArt, section.id === 'oldTestament' ? styles.leftArt : styles.rightArt]} />
-          );
-          const saved = progress.bookmarks.includes(episode.id);
-          const position = t.position(index + 1, episodes.length);
+        {onReadBible && <View accessibilityRole="tablist" style={styles.segmented}>
+          <Pressable accessibilityRole="tab" accessibilityState={{ selected: tab === 'stories' }}
+            onPress={() => setTab('stories')}
+            style={({ pressed }) => [styles.segment, tab === 'stories' && styles.segmentActive, pressed && detailStyles.pressed]}>
+            <Text style={[styles.segmentText, tab === 'stories' && styles.segmentTextActive]}>
+              {t.storiesTab} ({readEpisodesCount}/{sectionEpisodes.length})
+            </Text>
+          </Pressable>
+          <Pressable accessibilityRole="tab" accessibilityState={{ selected: tab === 'chapters' }}
+            onPress={() => setTab('chapters')}
+            style={({ pressed }) => [styles.segment, tab === 'chapters' && styles.segmentActive, pressed && detailStyles.pressed]}>
+            <Text style={[styles.segmentText, tab === 'chapters' && styles.segmentTextActive]}>
+              {t.chaptersTab} ({totalChaptersRead}/{chapterKeys.length})
+            </Text>
+          </Pressable>
+        </View>}
+        {section.books.map(bookInfo => {
+          const { code } = bookInfo;
+          const { book, part } = bookInfo[lang];
+          const bookEpisodes = sectionEpisodes.filter(episode => episode.book === bookInfo);
+          const numbers = bookInfo.episodes.flatMap(item => item.chapters.flat());
+          const bookChaptersRead = numbers.filter(number => progress.chapters.includes(`${code}.${number}`)).length;
           return (
-            <View key={episode.id} style={[detailStyles.card, styles.lessonCard, read && styles.readCard]}>
-              <View style={[styles.stitches, styles.paperStitch]} pointerEvents="none" />
-              <Pressable accessibilityRole="button" onPress={() => onOpen(episode.id)}
-                style={({ pressed }) => [read ? styles.readCover : styles.episodeRow, pressed && detailStyles.pressed]}>
-                {read ? (
-                  <>
-                    <View style={styles.coverScene}>
-                      {episodeScenes[episode.id] ? scene : <View style={styles.coverAtlas}>{scene}</View>}
-                      <LinearGradient colors={['#123f39', '#123f39ca', '#123f3900']}
-                        locations={[0, 0.45, 0.9]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                        style={StyleSheet.absoluteFill} />
-                    </View>
-                    <View style={[styles.stitches, styles.coverStitch]} />
-                    <StoryRibbon />
-                    <Text style={styles.coverStatus}>{t.storyRead}</Text>
-                    <Text style={styles.coverTitle}>{episode[lang].title}</Text>
-                    <View style={styles.coverMeta}>
-                      <Text style={styles.coverPosition}>{position}</Text>
-                      <Text style={styles.readAgain}>{t.readAgain} ›</Text>
-                    </View>
-                    {saved && <Text style={styles.coverPosition}>{t.bookmarked}</Text>}
-                  </>
-                ) : (
-                  <>
-                    <View style={styles.lessonIcon}>{scene}</View>
-                    <View style={styles.episodeInfo}>
-                      <Text style={styles.rowTitle}>{episode[lang].title}</Text>
-                      <Text style={styles.secondary}>{position}{current ? ` · ${t.current}` : ''}</Text>
-                      {saved && <Text style={styles.saved}>{t.bookmarked}</Text>}
-                    </View>
-                    <Text aria-hidden style={detailStyles.actionRowArrow}>›</Text>
-                  </>
-                )}
-              </Pressable>
-              <Text style={styles.chapterCount}>{t.chapters(countRead, chapters.length)}</Text>
-              <View style={styles.chapters}>
-                {chapters.map(number => {
-                  const reference = `${book} ${number}`;
-                  const done = progress.chapters.includes(`${code}.${number}`);
-                  return (
-                    <Pressable key={number} accessibilityRole="button" accessibilityLabel={done ? `${reference}, ${t.done}` : reference}
-                      onPress={() => onReadBible(reference)}
-                      style={({ pressed }) => [styles.chapter, done && styles.readMark, pressed && detailStyles.pressed]}>
-                      {done && <ReadCheck />}
-                      <Text style={done ? styles.readText : styles.chapterText}>{reference}</Text>
-                    </Pressable>
-                  );
-                })}
+            <Fragment key={code}>
+              <View style={styles.ribbon}>
+                <View style={styles.tagStitch} />
+                <Text style={styles.ribbonText}>{part} · {book} {numbers[0]}–{numbers.at(-1)}</Text>
               </View>
-            </View>
+              {tab === 'chapters' && onReadBible ? (
+              <View style={[detailStyles.card, styles.chaptersCard]}>
+                <View style={[styles.stitches, styles.paperStitch]} pointerEvents="none" />
+                <Text style={styles.chapterCount}>{book} · {t.chapters(bookChaptersRead, numbers.length)}</Text>
+                <View style={styles.chapterGrid}>
+                  {numbers.map(number => {
+                    const reference = `${book} ${number}`;
+                    const done = progress.chapters.includes(`${code}.${number}`);
+                    return (
+                      <View key={number} style={[styles.chapterCell, compact && styles.chapterCellCompact]}>
+                        <Pressable accessibilityRole="button" accessibilityLabel={done ? `${reference}, ${t.done}` : reference}
+                          onPress={() => onReadBible(reference)}
+                          style={({ pressed }) => [styles.chapterTile, done && styles.chapterTileDone, pressed && detailStyles.pressed]}>
+                          <Text style={[styles.chapterTileText, done && styles.chapterTileTextDone]}>{number}</Text>
+                          {done && (
+                            <View style={styles.chapterTileCheck}>
+                              <ReadCheck size={11} />
+                            </View>
+                          )}
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+              ) : (
+              bookEpisodes.map(episode => {
+                const read = progress.completedIds.includes(episode.id);
+                const current = resumes.some(option => option.id === episode.id);
+                const chapters = episode.chapters.flat();
+                const scene = episodeScenes[episode.id] ? (
+                  <Image accessible={false} style={styles.scene} source={episodeScenes[episode.id]} />
+                ) : (
+                  <Image source={illustrations} accessible={false} resizeMode="stretch"
+                    style={[styles.thumbArt, section.id === 'oldTestament' ? styles.leftArt : styles.rightArt]} />
+                );
+                const saved = progress.bookmarks.includes(episode.id);
+                const position = t.position(episode.bookIndex + 1, bookEpisodes.length);
+                return (
+                  <View key={episode.id} style={[detailStyles.card, styles.lessonCard, read && styles.readCard]}>
+                    <View style={[styles.stitches, read ? styles.readCardStitch : styles.paperStitch]} pointerEvents="none" />
+                    <Pressable accessibilityRole="button" onPress={() => onOpen(episode.id)}
+                      style={({ pressed }) => [styles.episodeRow, pressed && detailStyles.pressed]}>
+                      <View style={styles.lessonIconWrap}>
+                        <View style={[styles.lessonIcon, read && styles.readIcon]}>{scene}</View>
+                        {read && (
+                          <View accessible={false} style={styles.starBadge}>
+                            <Text style={styles.starBadgeText}>★</Text>
+                          </View>
+                        )}
+                      </View>
+                      <View style={styles.episodeInfo}>
+                        <Text style={[styles.rowTitle, read && styles.readRowTitle]}>{episode[lang].title}</Text>
+                        <View style={styles.metaLine}>
+                          <Text style={[styles.secondary, read && styles.readSecondary]}>{position}</Text>
+                          {read ? (
+                            <View style={styles.donePill}>
+                              <Text style={styles.donePillText}>★ {t.done}</Text>
+                            </View>
+                          ) : current ? (
+                            <Text style={styles.currentTag}>· {t.current}</Text>
+                          ) : null}
+                          {saved && <Text style={[styles.saved, read && styles.readSaved]}>· {t.bookmarked}</Text>}
+                        </View>
+                      </View>
+                      <Text aria-hidden style={[detailStyles.actionRowArrow, read && styles.readArrow]}>›</Text>
+                    </Pressable>
+                    {onReadBible && <View style={styles.chapters}>
+                      {chapters.map(number => {
+                        const reference = `${book} ${number}`;
+                        const done = progress.chapters.includes(`${code}.${number}`);
+                        return (
+                          <Pressable key={number} accessibilityRole="button" accessibilityLabel={done ? `${reference}, ${t.done}` : reference}
+                            onPress={() => onReadBible(reference)}
+                            style={({ pressed }) => [
+                              styles.chapter,
+                              read && !done && styles.chapterOnDark,
+                              done && styles.readMark,
+                              pressed && detailStyles.pressed,
+                            ]}>
+                            {done && <ReadCheck size={12} />}
+                            <Text style={done ? styles.readText : read ? styles.chapterTextOnDark : styles.chapterText}>{number}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>}
+                  </View>
+                );
+              })
+              )}
+            </Fragment>
           );
         })}
         <View style={styles.comingSoon}>
@@ -204,7 +247,7 @@ export function BibleOverview({ lang, progress, onOpen, onReadBible, section, on
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setChoosing(false)} accessible={false} />
             <ScrollView style={styles.chooser} contentContainerStyle={styles.chooserBody}>
               <Text accessibilityRole="header" style={styles.chooserTitle}>{t.chooseResume}</Text>
-              {resumes.map(({ id, testament, index, ...episode }, order) => (
+              {resumes.map(({ id, testament, book, bookIndex, ...episode }, order) => (
                 <Pressable key={id} accessibilityRole="button"
                   onPress={() => { setChoosing(false); onOpen(id); }}
                   style={({ pressed }) => [styles.resumeRow, pressed && detailStyles.pressed]}>
@@ -213,9 +256,9 @@ export function BibleOverview({ lang, progress, onOpen, onReadBible, section, on
                       style={[styles.thumbArt, testament.id === 'oldTestament' ? styles.leftArt : styles.rightArt]} />
                   </View>
                   <View style={styles.episodeInfo}>
-                    <Text style={styles.saved}>{t[testament.id]}</Text>
+                    <Text style={styles.saved}>{t[testament.id]} · {book[lang].book}</Text>
                     <Text style={styles.rowTitle}>{episode[lang].title}</Text>
-                    <Text style={styles.secondary}>{t.position(index + 1, testament.episodes.length)}</Text>
+                    <Text style={styles.secondary}>{t.position(bookIndex + 1, book.episodes.length)}</Text>
                     {order === 0 && <Text style={styles.chapterCount}>{t.latest}</Text>}
                   </View>
                   <Text aria-hidden style={detailStyles.actionRowArrow}>›</Text>
@@ -277,25 +320,32 @@ export function BibleOverview({ lang, progress, onOpen, onReadBible, section, on
   );
 }
 
-export function BibleOverviewEpisode({ episode, lang, completed, bookmarked, onBookmark, textSize, onTextSizeChange, onClose, onReadBible, onSave, onNext, readerOpen }: {
+const useNativeDriver = Platform.OS !== 'web';
+
+export function BibleOverviewEpisode({ episode, lang, completed, completedIds, justRead, reduceMotion, canSkipQuiz, bookmarked, onBookmark, textSize, onTextSizeChange, onClose, onReadBible, onSave, onNext, readerOpen }: {
   episode: Episode;
   lang: Lang;
   completed: boolean;
+  completedIds: string[];
+  justRead: boolean;
+  reduceMotion: boolean;
+  canSkipQuiz: boolean;
   bookmarked: boolean;
   onBookmark: () => void;
   textSize: number;
   onTextSizeChange: (size: number) => void;
   onClose: () => void;
-  onReadBible: (reference: string) => void;
+  onReadBible?: (reference: string) => void;
   onSave: (fragment: BibleFragment, note: string) => Promise<void>;
-  onNext: (id: string, nextId?: string) => void;
+  onNext: (id: string, nextId?: string, answered?: boolean) => void;
   readerOpen: boolean;
 }) {
   const t = overviewLabels[lang];
   const app = strings[lang];
-  const { testament, index } = episode;
+  const { testament, book, bookIndex, index } = episode;
   const { episodes } = testament;
   const next = episodes[index + 1];
+  const previous = overviewEpisodes.find(item => item.testament === testament && item.index === index - 1);
 
   const { height, width } = useWindowDimensions();
   const compact = height < 670 || width < 360;
@@ -304,6 +354,72 @@ export function BibleOverviewEpisode({ episode, lang, completed, bookmarked, onB
   const audio = useReadAloud(lang, story.title + '. ' + story.paragraphs.join(' '), episode.id, true);
   const playing = audio.status === 'active';
   const nextLabel = completed ? next ? t.next : t.episodes : next ? t.markAndNext : t.markAndClose;
+  const arrivedText = !justRead || !previous ? null
+    : previous.book === book ? t.arrived(previous.bookIndex + 1, bookIndex + 1) : `${t.storyRead} · ${book[lang].part}`;
+  // -1 = slid out to the left, 0 = in place, 1 = waiting on the right.
+  const turn = useRef(new Animated.Value(arrivedText && !reduceMotion ? 1 : 0)).current;
+  const toast = useRef(new Animated.Value(0)).current;
+  const leaving = useRef(false);
+  const quiz = completed ? undefined : overviewQuizzes[episode.id]?.[lang];
+  // null while reading; otherwise the index of the current question.
+  const [quizStep, setQuizStep] = useState<number | null>(null);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [peek, setPeek] = useState(false);
+  const question = quiz && quizStep !== null ? quiz[quizStep] : undefined;
+  const choices = question ? [question[2], question[3]] : [];
+  const correct = question ? (episode.id.charCodeAt(episode.id.length - 1) + (quizStep ?? 0)) % 3 : 0;
+  if (question) choices.splice(correct, 0, question[1]);
+  const solved = !!question && chosen === correct;
+  const lastQuestion = !!quiz && quizStep === quiz.length - 1;
+
+  useEffect(() => {
+    if (!arrivedText) return;
+    AccessibilityInfo.announceForAccessibility(arrivedText);
+    const enter = reduceMotion ? 0 : 1;
+    const animation = Animated.parallel([
+      Animated.timing(turn, { toValue: 0, duration: 320 * enter, easing: Easing.out(Easing.cubic), useNativeDriver }),
+      Animated.sequence([
+        Animated.delay(120 * enter),
+        Animated.timing(toast, { toValue: 1, duration: 220 * enter, useNativeDriver }),
+        Animated.delay(2600),
+        Animated.timing(toast, { toValue: 0, duration: 380 * enter, useNativeDriver }),
+      ]),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [arrivedText, reduceMotion, toast, turn]);
+
+  function goNext(answered = false) {
+    if (leaving.current) return;
+    leaving.current = true;
+    if (playing) void audio.toggle();
+    if (!next || reduceMotion) return onNext(episode.id, next?.id, answered);
+    Animated.timing(turn, { toValue: -1, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver })
+      .start(() => onNext(episode.id, next.id, answered));
+  }
+
+  function pressMain() {
+    if (peek) return setPeek(false);
+    if (quiz && quizStep === null) {
+      if (playing) void audio.toggle();
+      setQuizStep(0);
+      setChosen(null);
+      return;
+    }
+    if (!quiz || quizStep === null) return goNext();
+    if (!solved) return;
+    if (lastQuestion) return goNext(true);
+    setQuizStep(quizStep + 1);
+    setChosen(null);
+  }
+
+  const quizOpen = quizStep !== null && !peek;
+  const mainLabel = peek ? t.backToQuestion : quizStep !== null && !lastQuestion ? t.nextQuestion : nextLabel;
+
+  const paperMotion = {
+    opacity: turn.interpolate({ inputRange: [-1, 0, 1], outputRange: [0, 1, 0] }),
+    transform: [{ translateX: turn.interpolate({ inputRange: [-1, 1], outputRange: [-width * 0.35, width * 0.35] }) }],
+  };
 
   useEffect(() => {
     if (readerOpen) return;
@@ -324,8 +440,8 @@ export function BibleOverviewEpisode({ episode, lang, completed, bookmarked, onB
           <Text style={styles.headerButtonText}>‹ {t.episodes}</Text>
         </Pressable>
         <View style={styles.episodeInfo}>
-          {!landscape && <Text style={styles.partLabel}>{testament[lang].part}</Text>}
-          <Text style={styles.position}>{t.position(index + 1, episodes.length)}</Text>
+          {!landscape && <Text style={styles.partLabel}>{book[lang].part}</Text>}
+          <Text style={styles.position}>{t.position(bookIndex + 1, book.episodes.length)}</Text>
         </View>
         <View style={styles.sizeButtons}>
           {([-1, 1] as const).map(direction => {
@@ -344,20 +460,53 @@ export function BibleOverviewEpisode({ episode, lang, completed, bookmarked, onB
       {!landscape && (
         <View style={styles.ribbon}>
           <View style={styles.tagStitch} />
-          <Text style={styles.ribbonText}>{t[testament.id]} · {testament[lang].book}</Text>
+          <Text style={styles.ribbonText}>{t[testament.id]} · {book[lang].book}</Text>
         </View>
       )}
       {!landscape && (
         <Image source={require('./assets/onboarding/bible-reading.png')} resizeMode="contain" accessible={false}
           style={[styles.shepherd, compact && styles.smallShepherd]} />
       )}
-      <View style={[styles.paper, landscape && styles.flatPaper]}>
+      <Animated.View style={[styles.paper, landscape && styles.flatPaper, paperMotion]}>
         <View style={[styles.stitches, styles.paperStitch]} pointerEvents="none" />
-        <View style={styles.body}>
-          <BibleReadingText key={episode.id} summary={story} lang={lang} editionLang={lang}
-            textSize={textSize - 2} canSave onSave={onSave} dom={{ style: styles.body }} />
-        </View>
-        <View style={styles.audioBar}>
+        {quizOpen && question ? (
+          <ScrollView style={styles.body} contentContainerStyle={styles.quizBody}>
+            <Text style={styles.quizEyebrow}>{t.questionOf(quizStep + 1, quiz!.length)}</Text>
+            <Text accessibilityRole="header" style={styles.quizPrompt}>{question[0]}</Text>
+            <View accessibilityRole="radiogroup" style={styles.quizChoices}>
+              {choices.map((choice, option) => {
+                const picked = chosen === option;
+                return (
+                  <Pressable key={choice} accessibilityRole="radio" accessibilityState={{ checked: picked, disabled: solved }}
+                    disabled={solved} onPress={() => setChosen(option)}
+                    style={({ pressed }) => [styles.quizChoice, picked && (solved ? styles.quizChoiceRight : styles.quizChoiceWrong),
+                      pressed && detailStyles.pressed]}>
+                    <View style={[styles.quizMark, picked && (solved ? styles.quizMarkRight : styles.quizMarkWrong)]}>
+                      {picked && solved && <ReadCheck size={11} />}
+                    </View>
+                    <Text style={styles.quizChoiceText}>{choice}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {chosen !== null && (
+              <Text accessibilityLiveRegion="polite" style={[styles.quizFeedback, solved ? styles.quizFeedbackRight : styles.quizFeedbackTry]}>
+                {solved ? t.quizRight : t.quizTry}
+              </Text>
+            )}
+            {chosen !== null && !solved && (
+              <Pressable accessibilityRole="button" onPress={() => setPeek(true)} hitSlop={6} style={styles.quizLink}>
+                <Text style={styles.quizLinkText}>{t.showStory}</Text>
+              </Pressable>
+            )}
+          </ScrollView>
+        ) : (
+          <View style={styles.body}>
+            <BibleReadingText key={episode.id} summary={story} lang={lang} editionLang={lang}
+              textSize={textSize - 2} canSave onSave={onSave} dom={{ style: styles.body }} />
+          </View>
+        )}
+        {!quizOpen && <View style={styles.audioBar}>
           <Pressable accessibilityRole="button" accessibilityState={{ selected: playing }}
             onPress={audio.toggle} style={styles.listen}>
             <Svg width={17} height={17} viewBox="0 0 24 24">
@@ -376,29 +525,48 @@ export function BibleOverviewEpisode({ episode, lang, completed, bookmarked, onB
                 strokeLinejoin="round" fill={bookmarked ? '#d59842' : 'none'} />
             </Svg>
           </Pressable>
-        </View>
+        </View>}
         {audio.status === 'error' && <Text accessibilityLiveRegion="polite" style={styles.error}>{app.listeningError}</Text>}
-      </View>
+      </Animated.View>
       <View style={styles.footer}>
         <LinearGradient pointerEvents="none" colors={['#071c2900', '#071c29ca', '#0d22318c', '#071c29bd']}
           locations={[0, 0.33, 0.72, 1]} style={styles.footerShade} />
-        {getOverviewPassages(episode, lang).map(({ label, reference }) => (
+        {arrivedText && (
+          <Animated.View pointerEvents="none" accessible={false} style={[styles.toastWrap, {
+            opacity: toast,
+            transform: [{ translateY: toast.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
+          }]}>
+            <View style={styles.toast}>
+              <View style={styles.toastCheck}><ReadCheck /></View>
+              <Text style={styles.toastText}>{arrivedText}</Text>
+            </View>
+          </Animated.View>
+        )}
+        {onReadBible && quizStep === null && getOverviewPassages(episode, lang).map(({ label, reference }) => (
           <BibleReaderLink key={reference} reference={reference} lang={lang} onDark
             label={`${t.readPassage} · ${label}`} onRead={ref => {
               if (playing) void audio.toggle();
               onReadBible(ref);
             }} />
         ))}
-        <Pressable accessibilityRole="button" accessibilityLabel={nextLabel} onPress={() => onNext(episode.id, next?.id)}
-          style={({ pressed }) => [styles.nextButton, pressed && detailStyles.pressed]}>
-          <LinearGradient colors={['#f5bc63', '#de983d']} style={styles.nextFace}>
-            <View style={[styles.stitches, styles.nextStitch]} />
-            <Text style={styles.nextText}>{!completed && '✓  '}{nextLabel}</Text>
-          </LinearGradient>
-        </Pressable>
+        {(!quizOpen || solved) && (
+          <Pressable accessibilityRole="button" accessibilityLabel={mainLabel} onPress={pressMain}
+            style={({ pressed }) => [styles.nextButton, pressed && detailStyles.pressed]}>
+            <LinearGradient colors={['#f5bc63', '#de983d']} style={styles.nextFace}>
+              <View style={[styles.stitches, styles.nextStitch]} />
+              <Text style={styles.nextText}>{!completed && mainLabel === nextLabel && '✓  '}{mainLabel}</Text>
+            </LinearGradient>
+          </Pressable>
+        )}
+        {quizOpen && !solved && canSkipQuiz && (
+          <Pressable accessibilityRole="button" onPress={() => goNext()} hitSlop={6} style={styles.skipQuiz}>
+            <Text style={styles.skipQuizText}>{t.skipQuiz}</Text>
+          </Pressable>
+        )}
         {!landscape && (
           <View style={styles.dots} accessible={false}>
-            {episodes.map(item => <View key={item.id} style={[styles.dot, item.id === episode.id && styles.activeDot]} />)}
+            {book.episodes.map(item => <View key={item.id} style={[styles.dot,
+              completedIds.includes(item.id) && styles.readDot, item.id === episode.id && styles.activeDot]} />)}
           </View>
         )}
       </View>
@@ -469,36 +637,54 @@ const styles = StyleSheet.create({
   open: { borderRadius: 15, backgroundColor: '#f5c995', paddingHorizontal: 8, paddingVertical: 7, boxShadow: '0px 3px 4px #40271059' },
   openText: { color: '#56351c', fontFamily: fonts.semibold, fontSize: 12, lineHeight: 16 },
   contentsBack: { alignSelf: 'flex-start', borderRadius: 9, backgroundColor: '#f5e8ce', paddingHorizontal: 13, paddingVertical: 8 },
-  lessonCard: { paddingVertical: 14, gap: 4, backgroundColor: '#fff8e9', borderColor: '#e5cfa7' },
-  readCard: { paddingTop: 0, borderColor: '#e5b35d', borderWidth: 2, overflow: 'hidden' },
-  readCover: { backgroundColor: '#123f39', marginHorizontal: -16, paddingLeft: 17, paddingRight: '28%',
-    paddingVertical: 14, minHeight: 112, justifyContent: 'center', marginBottom: 5, gap: 2,
-    borderBottomWidth: 2, borderBottomColor: '#e5b35d', overflow: 'hidden' },
-  coverScene: { position: 'absolute', right: 0, top: 0, bottom: 0, width: '50%', overflow: 'hidden', justifyContent: 'center' },
-  coverAtlas: { width: '100%', aspectRatio: 1, minHeight: '100%', overflow: 'hidden' },
-  coverStitch: { borderColor: '#ffdc8d85', borderBottomLeftRadius: 2, borderBottomRightRadius: 2 },
-  storyRibbon: { position: 'absolute', top: 0, right: 16 },
-  coverStatus: { color: '#ffda89', fontFamily: fonts.semibold, textTransform: 'uppercase',
-    letterSpacing: 1.4, fontSize: 13, lineHeight: 18 },
-  coverTitle: { color: '#fff9e9', fontFamily: fonts.semibold, fontSize: 20, lineHeight: 24,
-    textShadowColor: '#102d27', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
-  coverMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, marginTop: 2 },
-  coverPosition: { color: '#e4f2dc', fontFamily: fonts.medium, fontSize: 14, lineHeight: 19 },
-  readAgain: { color: '#ffda89', fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19 },
-  readMark: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#286343' },
-  readText: { color: '#fff', fontFamily: fonts.semibold, fontSize: 14 },
-  lessonIcon: { width: 52, height: 55, borderRadius: 12, overflow: 'hidden', borderWidth: 1.5, borderColor: '#e5ca95' },
+  segmented: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 14, backgroundColor: '#103239',
+    borderWidth: 1, borderColor: '#53716a' },
+  segment: { flex: 1, minHeight: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  segmentActive: { backgroundColor: '#f5e8ce', boxShadow: '0px 2px 4px #07191d66' },
+  segmentText: { color: '#dcece3', fontFamily: fonts.semibold, fontSize: 13.5, lineHeight: 18 },
+  segmentTextActive: { color: '#4d3219' },
+  chaptersCard: { paddingVertical: 14, gap: 10, backgroundColor: '#fff8e9', borderColor: '#e5cfa7' },
+  chapterGrid: { flexDirection: 'row', flexWrap: 'wrap', margin: -4 },
+  chapterCell: { width: '16.666%', padding: 4 },
+  chapterCellCompact: { width: '20%' },
+  chapterTile: { minHeight: 46, borderRadius: 12, backgroundColor: '#f3e6cf', borderWidth: 1, borderColor: '#dfcaa6',
+    alignItems: 'center', justifyContent: 'center' },
+  chapterTileDone: { backgroundColor: '#286343', borderColor: '#1f4f35' },
+  chapterTileText: { color: '#3e362b', fontFamily: fonts.semibold, fontSize: 15 },
+  chapterTileTextDone: { color: '#fff' },
+  chapterTileCheck: { position: 'absolute', top: 4, right: 4 },
+  lessonCard: { paddingVertical: 11, gap: 8, backgroundColor: '#fff8e9', borderColor: '#e5cfa7' },
+  readCard: { backgroundColor: '#16443d', borderColor: '#e5b35d', borderWidth: 2 },
+  readCardStitch: { borderColor: '#ffdc8d66' },
+  readMark: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#2f7d52', borderColor: '#4da374' },
+  readText: { color: '#fff', fontFamily: fonts.semibold, fontSize: 13 },
+  lessonIconWrap: { width: 48, height: 48 },
+  lessonIcon: { width: 48, height: 48, borderRadius: 11, overflow: 'hidden', borderWidth: 1.5, borderColor: '#e5ca95' },
+  readIcon: { borderColor: '#f3bb5a', borderWidth: 2 },
+  starBadge: { position: 'absolute', top: -5, right: -5, width: 20, height: 20, borderRadius: 10,
+    backgroundColor: '#f3bb5a', borderWidth: 1.5, borderColor: '#16443d', alignItems: 'center', justifyContent: 'center' },
+  starBadgeText: { color: '#5c330c', fontSize: 11, lineHeight: 13 },
   scene: { width: '100%', height: '100%' },
-  secondary: { color: '#6a5947', fontFamily: fonts.medium, fontSize: 14, lineHeight: 19 },
-  saved: { color: '#865521', fontFamily: fonts.semibold, fontSize: 13 },
-  chapterCount: { color: '#465942', fontFamily: fonts.medium, fontSize: 14, marginBottom: 4 },
-  chapters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingBottom: 4 },
-  chapter: { paddingVertical: 9, paddingHorizontal: 11, borderRadius: 17, backgroundColor: '#f1e4cd' },
-  chapterText: { color: '#3e362b', fontFamily: fonts.medium, fontSize: 14 },
-  episodeRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 11,
-    borderBottomWidth: 1, borderBottomColor: '#e8dcc4', paddingBottom: 8, marginBottom: 4 },
+  metaLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 3 },
+  secondary: { color: '#6a5947', fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17 },
+  readSecondary: { color: '#cde3d6' },
+  donePill: { backgroundColor: '#f3bb5a', paddingHorizontal: 7, paddingVertical: 1, borderRadius: 9 },
+  donePillText: { color: '#4a2a0b', fontFamily: fonts.semibold, fontSize: 11.5, lineHeight: 16 },
+  currentTag: { color: '#9a5d1c', fontFamily: fonts.semibold, fontSize: 12.5, lineHeight: 17 },
+  saved: { color: '#865521', fontFamily: fonts.semibold, fontSize: 12.5, lineHeight: 17 },
+  readSaved: { color: '#ffda89' },
+  readArrow: { color: '#ffda89' },
+  chapterCount: { color: '#465942', fontFamily: fonts.semibold, fontSize: 14 },
+  chapters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingLeft: 59 },
+  chapter: { minWidth: 32, height: 28, paddingHorizontal: 9, borderRadius: 14, backgroundColor: '#f1e4cd',
+    borderWidth: 1, borderColor: '#e2cea9', alignItems: 'center', justifyContent: 'center' },
+  chapterOnDark: { backgroundColor: '#235950', borderColor: '#5c8c80' },
+  chapterText: { color: '#3e362b', fontFamily: fonts.semibold, fontSize: 13 },
+  chapterTextOnDark: { color: '#f7ead0', fontFamily: fonts.semibold, fontSize: 13 },
+  episodeRow: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   episodeInfo: { flex: 1 },
-  rowTitle: { color: '#33281e', fontFamily: fonts.semibold, fontSize: 17, lineHeight: 22 },
+  rowTitle: { color: '#33281e', fontFamily: fonts.semibold, fontSize: 16, lineHeight: 20 },
+  readRowTitle: { color: '#fff9e9' },
   screen: { flex: 1, minHeight: 0, width: '100%', maxWidth: 512, alignSelf: 'center', backgroundColor: '#213b2e', paddingHorizontal: 18 },
   backdrop: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5, paddingVertical: 8 },
@@ -527,7 +713,32 @@ const styles = StyleSheet.create({
   audioFill: { backgroundColor: '#bc8034', height: 4, borderRadius: 3 },
   bookmark: { width: 42, minHeight: 38, justifyContent: 'center', alignItems: 'center' },
   error: { fontFamily: fonts.medium, color: '#8c3d28', fontSize: 12, marginHorizontal: 8 },
-  footer: { paddingTop: 5, paddingBottom: 6 },
+  footer: { zIndex: 2, paddingTop: 5, paddingBottom: 6 },
+  quizBody: { gap: 10, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 14 },
+  quizEyebrow: { color: '#946225', fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase' },
+  quizPrompt: { color: '#3d2a16', fontFamily: fonts.semibold, fontSize: 19, lineHeight: 25 },
+  quizChoices: { gap: 8 },
+  quizChoice: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 50, paddingHorizontal: 12, paddingVertical: 9,
+    borderRadius: 14, borderWidth: 1.5, borderColor: '#e2cfa8', backgroundColor: '#fffaf0' },
+  quizChoiceRight: { borderColor: '#5f9b5a', backgroundColor: '#eef6e7' },
+  quizChoiceWrong: { borderColor: '#d28a55', backgroundColor: '#fcefe2' },
+  quizMark: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: '#c9a96f', alignItems: 'center', justifyContent: 'center' },
+  quizMarkRight: { borderColor: '#5f9b5a', backgroundColor: '#5f9b5a' },
+  quizMarkWrong: { borderColor: '#d28a55' },
+  quizChoiceText: { flex: 1, color: '#3d2a16', fontFamily: fonts.medium, fontSize: 15.5, lineHeight: 21 },
+  quizFeedback: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 },
+  quizFeedbackRight: { color: '#3f7a3b' },
+  quizFeedbackTry: { color: '#a35a2a' },
+  quizLink: { alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' },
+  quizLinkText: { color: '#7a5124', fontFamily: fonts.semibold, fontSize: 14.5, textDecorationLine: 'underline' },
+  skipQuiz: { alignSelf: 'center', minHeight: 36, justifyContent: 'center', marginTop: 4 },
+  skipQuizText: { color: '#f1dcb1', fontFamily: fonts.medium, fontSize: 14 },
+  toastWrap: { position: 'absolute', bottom: '100%', left: 0, right: 0, alignItems: 'center', marginBottom: 8 },
+  toast: { flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingLeft: 6, paddingRight: 14, paddingVertical: 6, borderRadius: 20, backgroundColor: '#173a33f2', borderWidth: 1,
+    borderColor: '#7fa77a', boxShadow: '0px 4px 12px #050f0c80' },
+  toastCheck: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#5f9b5a', alignItems: 'center', justifyContent: 'center' },
+  toastText: { fontFamily: fonts.semibold, color: '#fff3d6', fontSize: 13.5 },
   footerShade: { position: 'absolute', top: -32, bottom: -45, left: -18, right: -18 },
   nextButton: { borderRadius: 14, marginTop: 4, backgroundColor: '#b67b34', paddingBottom: 3, boxShadow: '0px 3px 5px #14181075' },
   nextFace: { borderRadius: 14, minHeight: 44, padding: 8, justifyContent: 'center', alignItems: 'center' },
@@ -536,4 +747,5 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingVertical: 9 },
   dot: { width: 7, height: 7, borderRadius: 4, borderWidth: 1, borderColor: '#dfd4ad' },
   activeDot: { backgroundColor: '#efca86' },
+  readDot: { backgroundColor: '#7fa77a', borderColor: '#7fa77a' },
 });

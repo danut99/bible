@@ -3,7 +3,7 @@ import { familyActionKey, familyDate, familyDayOn, familyMessageOn, familyPlanDa
 import { lessonQuizzes } from './lessonQuizzes';
 import {
   allDaySchedule, configConflict, defaultParentsConfig, feedActivity, findCatalogMatches, getChildFeed,
-  getLessonOptions, getLessonToday, getParentsCatalog, inSchedule, momentActivity, parseScheduleTime, type ExternalRule,
+  getLessonOptions, getLessonToday, getParentsCatalog, inSchedule, momentActivity, overviewActivity, parseScheduleTime, type ExternalRule,
 } from './parents';
 
 describe('the child catalog', () => {
@@ -30,6 +30,17 @@ describe('the child catalog', () => {
     expect(configConflict({ ...config, family: null, external: { ...external, task: { kind: 'family' } } })).toBe('family');
     expect(configConflict({ ...config, allowed: [feedActivity('p1'), momentActivity('evening')],
       external: { ...external, task: { kind: 'moment' } } })).toBeNull();
+  });
+
+  it('keeps the Bible in Brief reward and the story-first unlock reachable', () => {
+    const external: ExternalRule = {
+      packages: ['example.app'], schedule: allDaySchedule, minutes: 20,
+      task: { kind: 'overview', minutes: 15, max: 2 }, unlockLesson: true,
+    };
+    const config = { ...defaultParentsConfig, external };
+    expect(configConflict(config)).toBeNull();
+    expect(configConflict({ ...config, allowed: [feedActivity('p1')] })).toBe('task');
+    expect(configConflict({ ...config, allowed: [overviewActivity] })).toBe('lesson');
   });
 });
 

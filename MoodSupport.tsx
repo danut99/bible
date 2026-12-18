@@ -1,18 +1,24 @@
 import { useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { BibleReaderLink } from './BibleReader';
 import { getDevotionalById } from './daily';
 import { MomentTabs, type JournalEntry } from './DailyMoment';
 import { detailStyles } from './detailStyles';
 import { strings, type Lang } from './i18n';
 import { getMoodMoment, moods, type Mood } from './moodMoments';
-import { fonts } from './Plush';
+import { decorativeSvgProps, fonts } from './Plush';
 
 export function MoodEntry({ lang, onPress }: { lang: Lang; onPress: () => void }) {
+  const t = strings[lang];
   return (
-    <Pressable accessibilityRole="button" onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityLabel={t.moodTitle} onPress={onPress} hitSlop={8}
       style={({ pressed }) => [styles.entry, pressed && detailStyles.pressed]}>
-      <Text style={[styles.entryText, lang === 'ro' && styles.entryTextRomanian]}>{strings[lang].moodTitle}</Text>
+      <Svg width={15} height={15} viewBox="0 0 24 24" {...decorativeSvgProps}>
+        <Path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"
+          fill="none" stroke="#ebc278" strokeWidth={2} strokeLinejoin="round" />
+      </Svg>
+      <Text style={styles.entryText}>{t.moodShort}</Text>
     </Pressable>
   );
 }
@@ -166,12 +172,9 @@ function MoodNote({ lang, savedText, onSave }: {
 }
 
 const styles = StyleSheet.create({
-  entry: {
-    minHeight: 44, maxWidth: '100%', justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 8,
-    borderRadius: 22, borderWidth: 1, borderColor: '#fcf2d959', backgroundColor: '#1d2b24d9',
-  },
-  entryText: { color: '#fff3d9', fontFamily: fonts.semibold, fontSize: 15, textAlign: 'center' },
-  entryTextRomanian: { fontSize: 14 },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6 },
+  entryText: { color: '#fff0d2', fontFamily: fonts.medium, fontSize: 14.5,
+    textShadowColor: '#17221dd9', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 5 },
   choices: { gap: 0, paddingVertical: 5 },
   choiceRow: { minHeight: 48, gap: 8 },
   reading: { color: '#47392b', fontFamily: fonts.regular, fontSize: 16, lineHeight: 23 },

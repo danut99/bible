@@ -3,7 +3,7 @@ import { AppState, Modal, Pressable, ScrollView, StyleSheet, Text, View } from '
 import { detailStyles } from './detailStyles';
 import type { Lang } from './i18n';
 import { fonts, PlushButton } from './Plush';
-import { tovaAndroid, type ShieldApp, type ShieldState } from './tovaAndroid';
+import { tovaAndroid, type ShieldApp, type ShieldLimitsConfig, type ShieldLimitsState, type ShieldState } from './tovaAndroid';
 
 const labels = {
   ro: {
@@ -21,6 +21,11 @@ const labels = {
     error: 'Quiet Shield nu a putut aplica modificarea. Încearcă din nou.',
     retry: 'Reîncearcă',
     later: 'Mai târziu',
+    limitsTitle: 'Timp zilnic pentru fiecare aplicație',
+    limitsHelp: 'Când timpul unei aplicații se termină, ea rămâne pe pauză. Fiecare episod nou din Biblia pe scurt cu răspunsuri corecte îți aduce timp în plus.',
+    off: 'Fără limită', left: 'Rămas azi: {n} min',
+    rewardMinutes: 'Minute pentru fiecare episod', rewardMax: 'Câte episoade pe zi',
+    saveLimits: 'Salvează limitele', saved: 'Limitele au fost salvate.',
   },
   en: {
     description: 'Each morning, midday and evening, your selected apps stay paused until you finish that quiet moment with God.',
@@ -37,6 +42,11 @@ const labels = {
     error: 'Quiet Shield could not apply the change. Try again.',
     retry: 'Retry',
     later: 'Maybe later',
+    limitsTitle: 'Daily time per app',
+    limitsHelp: 'When an app’s time runs out, it stays paused. Each new Bible in Brief episode with correct answers earns you more time.',
+    off: 'No limit', left: 'Left today: {n} min',
+    rewardMinutes: 'Minutes per episode', rewardMax: 'Episodes per day',
+    saveLimits: 'Save limits', saved: 'Limits saved.',
   },
 };
 
@@ -208,6 +218,10 @@ export function QuietShieldSettings({ lang, currentMomentCompleted, onContinue, 
             tone={settings.running ? 'moss' : 'honey'}
           />
           {currentMomentCompleted && settings.running && <Text style={styles.note}>{t.completed}</Text>}
+          {android.getShieldLimits && (
+            <ShieldLimitsEditor lang={lang} apps={apps.filter(app => app.installed && app.packages.some(name => selected.includes(name)))}
+              busy={busy} perform={perform} />
+          )}
         </>
       )}
       {hasError && (
@@ -217,6 +231,106 @@ export function QuietShieldSettings({ lang, currentMomentCompleted, onContinue, 
         </>
       )}
     </View>
+  );
+}
+
+const limitChoices = [0, 15, 30, 60, 120];
+
+function ShieldLimitsEditor({ lang, apps, busy, perform }: {
+  lang: Lang; apps: ShieldApp[]; busy: boolean; perform: (action: () => Promise<unknown>) => Promise<void>;
+}) {
+  const t = labels[lang];
+  const android = tovaAndroid!;
+  const [state, setState] = useState<ShieldLimitsState | null>(null);
+  const [draft, setDraft] = useState<ShieldLimitsConfig | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    android.getShieldLimits?.().then(next => {
+      if (!active) return;
+      setState(next);
+      setDraft({ limits: next.limits, rewardMinutes: next.rewardMinutes, rewardMax: next.rewardMax });
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [android]);
+
+  if (!draft || !apps.length) return null;
+  const current = draft;
+
+  function update(change: Partial<ShieldLimitsConfig>) {
+    setSaved(false);
+    setDraft({ ...current, ...change });
+  }
+
+  function setLimit(label: string, minutes: number) {
+    const limits = { ...current.limits };
+    if (minutes) limits[label] = minutes;
+    else delete limits[label];
+    update({ limits });
+  }
+
+  function save() {
+    void perform(async () => {
+      const visible = Object.fromEntries(Object.entries(current.limits).filter(([label]) => apps.some(app => app.label === label)));
+      const next = await android.setShieldLimits!(JSON.stringify({ ...current, limits: visible }));
+      setState(next);
+      setSaved(true);
+    });
+  }
+
+  return (
+    <View style={styles.limits}>
+      <Text accessibilityRole="header" style={styles.limitsTitle}>{t.limitsTitle}</Text>
+      <Text style={styles.note}>{t.limitsHelp}</Text>
+      {apps.map(app => {
+        const value = current.limits[app.label] ?? 0;
+        const left = state?.remaining[app.label];
+        return (
+          <View key={app.label} style={styles.limitApp}>
+            <Text style={styles.appLabel}>{app.label}</Text>
+            <View accessibilityRole="radiogroup" accessibilityLabel={app.label} style={styles.pills}>
+              {limitChoices.map(minutes => (
+                <Pill key={minutes} label={minutes ? `${minutes} min` : t.off} selected={value === minutes}
+                  disabled={busy} onPress={() => setLimit(app.label, minutes)} />
+              ))}
+            </View>
+            {left !== undefined && state?.limits[app.label] === value && (
+              <Text style={styles.note}>{t.left.replace('{n}', String(Math.ceil(left / 60_000)))}</Text>
+            )}
+          </View>
+        );
+      })}
+      {Object.keys(current.limits).length > 0 && (
+        <>
+          <Text style={styles.appLabel}>{t.rewardMinutes}</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel={t.rewardMinutes} style={styles.pills}>
+            {[10, 15, 20, 30].map(minutes => (
+              <Pill key={minutes} label={`${minutes} min`} selected={current.rewardMinutes === minutes} disabled={busy}
+                onPress={() => update({ rewardMinutes: minutes })} />
+            ))}
+          </View>
+          <Text style={styles.appLabel}>{t.rewardMax}</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel={t.rewardMax} style={styles.pills}>
+            {[1, 2, 3].map(max => (
+              <Pill key={max} label={String(max)} selected={current.rewardMax === max} disabled={busy}
+                onPress={() => update({ rewardMax: max })} />
+            ))}
+          </View>
+        </>
+      )}
+      <PlushButton label={t.saveLimits} tone="moss" onPress={save} disabled={busy} />
+      {saved && <Text accessibilityLiveRegion="polite" style={styles.note}>{t.saved}</Text>}
+    </View>
+  );
+}
+
+function Pill({ label, selected, disabled, onPress }: { label: string; selected: boolean; disabled: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: selected, disabled }} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [styles.pill, selected && styles.pillSelected, pressed && detailStyles.pressed]}>
+      <Text style={[styles.pillText, selected && styles.pillTextSelected]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -238,6 +352,15 @@ function PermissionRow({ title, description, disabled, onPress }: {
 }
 
 const styles = StyleSheet.create({
+  limits: { gap: 10, paddingTop: 6 },
+  limitsTitle: { color: '#2b221a', fontFamily: fonts.semibold, fontSize: 18, lineHeight: 23 },
+  limitApp: { gap: 6 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  pill: { minHeight: 40, minWidth: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12,
+    borderRadius: 20, borderWidth: 1, borderColor: '#d9c7a4', backgroundColor: '#fffaf0' },
+  pillSelected: { borderColor: '#6f8f63', backgroundColor: '#e5eee2' },
+  pillText: { color: '#4b3a26', fontFamily: fonts.medium, fontSize: 14 },
+  pillTextSelected: { color: '#2f4a2b', fontFamily: fonts.semibold },
   backdrop: { flex: 1, backgroundColor: '#0a1512b3', justifyContent: 'center', alignItems: 'center', padding: 18 },
   dialog: { flexGrow: 0, width: '100%', maxWidth: 430, maxHeight: '85%' },
   intro: { padding: 20, gap: 12 },

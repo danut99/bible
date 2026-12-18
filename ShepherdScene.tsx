@@ -139,7 +139,7 @@ function handWave(wave: Animated.Value) {
 export function HomeShepherd({ period, reduceMotion }: { period: MomentKind; reduceMotion: boolean }) {
   const { width, height } = useWindowDimensions();
   const source = period === 'morning' ? seaShepherd : period === 'evening' ? facingShepherd : homeShepherd;
-  const maxHeight = Math.min(width * 0.66, height * 0.32, 275);
+  const maxHeight = Math.min(width * 0.86, height * 0.4, 330);
   return (
     <View pointerEvents="none" style={styles.homeSpace}>
       <View style={[styles.homeFigure, { maxHeight }]}>

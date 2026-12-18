@@ -10,7 +10,7 @@ import { strings, type Lang } from './i18n';
 import { AllowedContentSettings, LessonSettings, ParentInput, parentsStyles, ParentTabs, TimeSettings } from './ParentsControls';
 import { parentsLabels } from './ParentsLabels';
 import type { ParentsChildState, ParentsConfig, ParentsUsage } from './parents';
-import { fonts, PlushButton } from './Plush';
+import { decorativeSvgProps, fonts, PlushButton } from './Plush';
 import { ParentDashboardHeader, settingsDisplayFont } from './SettingsHeader';
 import { SettingsView, type SettingsSection } from './SettingsView';
 import { sceneInk, SoftGroundShadow } from './ShepherdScene';
@@ -504,7 +504,7 @@ function DashboardHero({ lang, period, winter, compact, stacked }: {
   return (
     <View style={[styles.hero, stacked && styles.heroStacked]}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <Svg width="100%" height="100%" viewBox="0 0 460 202" preserveAspectRatio="none" accessible={false}>
+        <Svg width="100%" height="100%" viewBox="0 0 460 202" preserveAspectRatio="none" {...decorativeSvgProps}>
           <Defs>
             <SvgGradient id="parentsForest" x1="0%" y1="0%" x2="100%" y2="100%">
               <Stop offset="0" stopColor="#153a30" />
@@ -654,7 +654,7 @@ function ParentIcon({ name, color, size = 22 }: { name: keyof typeof icons; colo
   const filled = name === 'sparkle' || name === 'moon';
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? color : 'none'} stroke={filled ? 'none' : color}
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...decorativeSvgProps}>
       <Path d={icons[name]} />
     </Svg>
   );

@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -218,8 +219,13 @@ export function BadgeCollection({ lang, ids, earned, unseen, onSeen }: {
   const sharing = useRef(false);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<BadgeId | null>(null);
-  const earnedCount = ids.filter(id => earned.includes(id)).length;
-  const ordered = [...ids.filter(id => fresh.includes(id)), ...ids.filter(id => !fresh.includes(id))];
+  const earnedIds = [
+    ...ids.filter(id => earned.includes(id) && fresh.includes(id)),
+    ...ids.filter(id => earned.includes(id) && !fresh.includes(id)),
+  ];
+  const lockedIds = ids.filter(id => !earned.includes(id));
+  const earnedCount = earnedIds.length;
+  const percent = ids.length ? Math.round((earnedCount / ids.length) * 100) : 0;
 
   useEffect(() => {
     markSeen();
@@ -257,43 +263,83 @@ export function BadgeCollection({ lang, ids, earned, unseen, onSeen }: {
   return (
     <View style={detailStyles.wrap}>
       <Text accessibilityRole="header" style={detailStyles.heading}>{t.myBadges}</Text>
-      <Text style={styles.count}>{t.badgesCount(earnedCount, ids.length)}</Text>
-      {ordered.map(id => {
+      <View style={styles.progressPanel}>
+        <View style={styles.panelStitch} pointerEvents="none" />
+        <View style={styles.progressTop}>
+          <Text style={styles.progressCount}>{t.badgesCount(earnedCount, ids.length)}</Text>
+          <Text style={styles.progressPercent}>{percent}%</Text>
+        </View>
+        <View style={styles.progressTrack} accessibilityRole="progressbar"
+          accessibilityValue={{ min: 0, max: ids.length, now: earnedCount, text: t.badgesCount(earnedCount, ids.length) }}>
+          <LinearGradient colors={['#f5c46b', '#d99942', '#ebb252']}
+            style={[styles.progressFill, { width: `${percent}%` }]} />
+        </View>
+      </View>
+
+      {earnedIds.map(id => {
         const { name, requirement, verse, reference } = badgeText[lang][id];
-        const unlocked = earned.includes(id);
         return (
-          <View key={id} style={[detailStyles.card, styles.badgeRow]}>
-            <Image source={artwork[id]} resizeMode="contain" accessible={false}
-              style={[styles.badgeImage, !unlocked && styles.lockedImage]} />
-            <View style={styles.badgeCopy}>
-              <View style={styles.badgeTitleRow}>
-                <Text accessibilityRole="header" style={styles.badgeName}>{name}</Text>
-                {fresh.includes(id) && <NewLabel lang={lang} />}
+          <View key={id} style={[detailStyles.card, styles.earnedCard]}>
+            <View style={[styles.panelStitch, styles.earnedStitch]} pointerEvents="none" />
+            <View style={styles.earnedTop}>
+              <View style={styles.earnedHalo}>
+                <Image source={artwork[id]} resizeMode="contain" accessible={false} style={styles.earnedImage} />
               </View>
-              <Text style={styles.requirement}>{requirement}</Text>
-              {unlocked ? (
-                <>
-                  <Text style={styles.verse}>{lang === 'ro' ? `„${verse}”` : `“${verse}”`}</Text>
-                  <Text style={styles.reference}>{reference}</Text>
-                  <View style={styles.statusRow}>
-                    <Text style={[styles.status, styles.earned]}>{t.badgeEarned}</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel={t.shareBadgeLabel(name)} disabled={busy}
-                      onPress={() => void shareBadge(id)} hitSlop={4} style={({ pressed }) => [styles.shareButton, pressed && styles.pressed]}>
-                      <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#70573a" strokeWidth={2}
-                        strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                        <Path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
-                      </Svg>
-                      <Text accessibilityLiveRegion="polite" style={styles.shareText}>{copied === id ? t.copiedBtn : t.shareBadge}</Text>
-                    </Pressable>
+              <View style={styles.badgeCopy}>
+                <View style={styles.badgeTitleRow}>
+                  <Text accessibilityRole="header" style={styles.earnedName}>{name}</Text>
+                </View>
+                <View style={styles.pillRow}>
+                  <View style={styles.earnedPill}>
+                    <Text style={styles.earnedPillText}>★ {t.badgeEarned}</Text>
                   </View>
-                </>
-              ) : (
-                <Text style={styles.status}>{t.badgeLocked}</Text>
-              )}
+                  {fresh.includes(id) && <NewLabel lang={lang} />}
+                </View>
+                <Text style={styles.earnedRequirement}>{requirement}</Text>
+              </View>
             </View>
+            <View style={styles.quoteBox}>
+              <Text style={styles.verse}>{lang === 'ro' ? `„${verse}”` : `“${verse}”`}</Text>
+              <Text style={styles.reference}>{reference}</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel={t.shareBadgeLabel(name)} disabled={busy}
+              onPress={() => void shareBadge(id)}
+              style={({ pressed }) => [styles.shareButton, pressed && styles.pressed]}>
+              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#4a2a0b" strokeWidth={2.1}
+                strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <Path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
+              </Svg>
+              <Text accessibilityLiveRegion="polite" style={styles.shareText}>{copied === id ? t.copiedBtn : t.shareBadge}</Text>
+            </Pressable>
           </View>
         );
       })}
+
+      {lockedIds.length > 0 && (
+        <>
+          <View style={styles.sectionRibbon}>
+            <View style={styles.ribbonStitch} pointerEvents="none" />
+            <Text style={styles.sectionRibbonText}>{t.badgeLocked} · {lockedIds.length}</Text>
+          </View>
+          <View style={styles.lockedGrid}>
+            {lockedIds.map(id => {
+              const { name, requirement } = badgeText[lang][id];
+              return (
+                <View key={id} style={styles.lockedCell}>
+                  <View style={[detailStyles.card, styles.lockedCard]}>
+                    <View style={[styles.panelStitch, styles.lockedStitch]} pointerEvents="none" />
+                    <View style={styles.lockedHalo}>
+                      <Image source={artwork[id]} resizeMode="contain" accessible={false} style={styles.lockedImage} />
+                    </View>
+                    <Text accessibilityRole="header" style={styles.lockedName}>{name}</Text>
+                    <Text style={styles.lockedRequirement}>{requirement}</Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -315,22 +361,50 @@ const styles = StyleSheet.create({
   menuSwitchActive: { backgroundColor: '#6f8879' },
   menuSwitchThumb: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#fffaf0' },
   menuSwitchThumbActive: { transform: [{ translateX: 14 }] },
-  newLabel: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10, backgroundColor: '#f6dfba' },
-  newLabelText: { color: '#7a4512', fontFamily: fonts.semibold, fontSize: 12, lineHeight: 17 },
-  count: { color: '#fcf2d9', fontFamily: fonts.medium, textAlign: 'center', fontSize: 15, marginBottom: 5,
-    textShadowColor: '#101914cc', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 5 },
-  badgeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 13, paddingHorizontal: 12, paddingVertical: 10 },
-  badgeImage: { width: 68, height: 68 },
-  lockedImage: { opacity: 0.54 },
-  badgeCopy: { flex: 1 },
+  newLabel: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10, backgroundColor: '#ffe8b5' },
+  newLabelText: { color: '#6b3a0e', fontFamily: fonts.semibold, fontSize: 11.5, lineHeight: 16 },
+  progressPanel: { backgroundColor: '#123c3c', borderColor: '#53716a', borderWidth: 1.5, borderRadius: 18,
+    paddingHorizontal: 16, paddingVertical: 13, gap: 9, boxShadow: '0px 5px 8px #08161b66' },
+  panelStitch: { position: 'absolute', inset: 4, borderRadius: 13, borderStyle: 'dashed', borderWidth: 1, borderColor: '#c4e1d645' },
+  progressTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
+  progressCount: { color: '#fff3d6', fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 },
+  progressPercent: { color: '#ffda89', fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19 },
+  progressTrack: { height: 11, width: '100%', backgroundColor: '#f5e1ba', borderColor: '#cfb48c',
+    borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 8 },
+  earnedCard: { backgroundColor: '#16443d', borderColor: '#e5b35d', borderWidth: 2, padding: 15, gap: 12 },
+  earnedStitch: { borderColor: '#ffdc8d66' },
+  earnedTop: { flexDirection: 'row', alignItems: 'center', gap: 13 },
+  earnedHalo: { width: 82, height: 82, borderRadius: 41, backgroundColor: '#f3bb5a2b', borderWidth: 2,
+    borderColor: '#f3bb5a99', alignItems: 'center', justifyContent: 'center' },
+  earnedImage: { width: 72, height: 72 },
+  badgeCopy: { flex: 1, gap: 3 },
   badgeTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  badgeName: { color: '#33291e', fontFamily: fonts.semibold, fontSize: 17, lineHeight: 22, flexShrink: 1 },
-  requirement: { color: '#594b3d', fontFamily: fonts.regular, fontSize: 14, lineHeight: 19, marginVertical: 2 },
-  verse: { color: '#47392b', fontFamily: fonts.medium, fontSize: 14.5, lineHeight: 20, marginTop: 4 },
-  reference: { color: '#80602f', fontFamily: fonts.semibold, fontSize: 12.5, lineHeight: 17, marginTop: 2 },
-  statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  status: { color: '#695a49', fontFamily: fonts.semibold, fontSize: 12, lineHeight: 16 },
-  earned: { color: '#476246' },
-  shareButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  shareText: { color: '#70573a', fontFamily: fonts.semibold, fontSize: 14 },
+  earnedName: { color: '#fff9e9', fontFamily: fonts.semibold, fontSize: 18, lineHeight: 22, flexShrink: 1 },
+  pillRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 1 },
+  earnedPill: { backgroundColor: '#f3bb5a', paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10 },
+  earnedPillText: { color: '#4a2a0b', fontFamily: fonts.semibold, fontSize: 11.5, lineHeight: 16 },
+  earnedRequirement: { color: '#cde3d6', fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 18, marginTop: 2 },
+  quoteBox: { backgroundColor: '#1f544b', borderRadius: 12, borderLeftWidth: 3, borderLeftColor: '#f3bb5a',
+    paddingHorizontal: 13, paddingVertical: 10, gap: 4 },
+  verse: { color: '#fff6e0', fontFamily: fonts.medium, fontSize: 14.5, lineHeight: 20 },
+  reference: { color: '#ffda89', fontFamily: fonts.semibold, fontSize: 12.5, lineHeight: 17 },
+  shareButton: { minHeight: 40, borderRadius: 12, backgroundColor: '#f3bb5a', paddingHorizontal: 14,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+    boxShadow: '0px 2px 4px #091d1a66' },
+  shareText: { color: '#4a2a0b', fontFamily: fonts.semibold, fontSize: 14 },
+  sectionRibbon: { alignSelf: 'center', marginTop: 6, paddingHorizontal: 16, paddingVertical: 5, borderRadius: 6,
+    backgroundColor: '#ecbb75', boxShadow: '0px 3px 4px #0f191680' },
+  ribbonStitch: { position: 'absolute', inset: 3, borderRadius: 4, borderStyle: 'dashed', borderWidth: 1, borderColor: '#6a432653' },
+  sectionRibbonText: { color: '#523014', fontFamily: fonts.semibold, fontSize: 13, lineHeight: 17 },
+  lockedGrid: { flexDirection: 'row', flexWrap: 'wrap', margin: -5 },
+  lockedCell: { width: '50%', padding: 5 },
+  lockedCard: { flex: 1, alignItems: 'center', backgroundColor: '#fff8e9eb', borderColor: '#e2cea9',
+    paddingHorizontal: 10, paddingVertical: 13, gap: 5 },
+  lockedStitch: { borderColor: '#bb965e66' },
+  lockedHalo: { width: 74, height: 74, borderRadius: 37, borderWidth: 1.5, borderStyle: 'dashed',
+    borderColor: '#cbb48c', backgroundColor: '#f5ead4', alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  lockedImage: { width: 62, height: 62, opacity: 0.62 },
+  lockedName: { color: '#33291e', fontFamily: fonts.semibold, fontSize: 14.5, lineHeight: 18, textAlign: 'center' },
+  lockedRequirement: { color: '#655543', fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, textAlign: 'center' },
 });

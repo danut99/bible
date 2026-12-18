@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Line, Rect, Path } from 'react-native-svg';
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef, type ReactElement, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, AppState, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getShepherdSize, getStoryFigureSize, HomeShepherd, preloadSources, ShepherdScene, sceneInk, storyFigureLeft, type Scene } from './ShepherdScene';
@@ -15,7 +15,7 @@ import { fonts, PlushButton } from './Plush';
 import { androidOnlyBadges, badgeIds, badgesKey, useBadges } from './badges';
 import { AvatarButton, BadgeCollection, ProfileMenu } from './BadgeViews';
 import { bibleEditions } from './bible';
-import { getOverviewEpisode, overviewLabels, rememberEpisode, type OverviewTestament } from './bibleOverview';
+import { getOverviewEpisode, getOverviewResumes, overviewEpisodes, overviewLabels, rememberEpisode, type OverviewTestament } from './bibleOverview';
 import { BibleOverview, BibleOverviewEpisode } from './BibleOverviewView';
 import { BibleReader } from './BibleReader';
 import { getCurrentPeriod, getDailyDevotional, getDailyVerseRotation, getDateKey, getTovaDay, getTovaDayKey, momentKinds, type DailyLog, type MomentKind } from './daily';
@@ -33,7 +33,7 @@ import { ChildHomeButton, hasChildTimeSettings, ParentsChildCards, ParentsReadin
 import { DailyLessonCard, DailyLessonView } from './DailyLessonView';
 import { familyDayOn, familyActionKey, familyLabels, familyMessageOn } from './familyPlan';
 import { FamilyLetter, FamilyTogether } from './FamilyPlanViews';
-import { feedActivity, getChildFeed, getLessonToday, isAllowed, momentActivity, taskMoment, type ParentsChildState } from './parents';
+import { feedActivity, getChildFeed, getLessonToday, isAllowed, momentActivity, overviewActivity, taskMoment, type ParentsChildState } from './parents';
 import { useParents } from './useParents';
 import { QuietShieldIntro } from './QuietShieldSettings';
 import { VerseScroll } from './VerseScroll';
@@ -80,6 +80,7 @@ function Opening() {
   const step = canOpenStep(requestedStep, parentsState, childHasFeed) ? requestedStep : 'home';
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
   const [overviewEpisodeId, setOverviewEpisodeId] = useState<string | null>(null);
+  const [overviewJustRead, setOverviewJustRead] = useState(false);
   const [overviewSection, setOverviewSection] = useState<OverviewTestament | null>(null);
   const [bibleRequest, setBibleRequest] = useState<{ reference: string; editionLang: Lang; openInContext?: boolean; readOnly?: boolean } | null>(null);
   const storedJournal = useRef<JournalEntry[]>([]);
@@ -158,6 +159,8 @@ function Opening() {
       goTo('settings', true);
     } else if (destination === 'parents-task') {
       openParentsTask();
+    } else if (destination === 'overview') {
+      openNextOverviewEpisode();
     } else {
       openMoment(destination === 'current' ? getCurrentPeriod() : destination, true);
     }
@@ -442,13 +445,17 @@ function Opening() {
 
   function openParentsTask() {
     const task = config.external?.task;
-    if (parentsState.externalStatus !== 'task' || !task || task.kind === 'manual') {
+    if (parentsState.externalStatus === 'lesson') {
+      goTo(getLessonToday(config) ? 'daily-lesson' : 'home', true);
+    } else if (parentsState.externalStatus !== 'task' || !task || task.kind === 'manual') {
       goTo('home', true);
     } else if (task.kind === 'moment') {
       const kind = taskMoment(config, getCurrentPeriod());
       if (kind) openMoment(kind, true);
     } else if (task.kind === 'family') {
       goTo('task-reading', true);
+    } else if (task.kind === 'overview') {
+      openNextOverviewEpisode();
     } else if (task.activityId === 'creation') {
       goTo('creation', true);
     } else if (task.activityId?.startsWith('feed:')) {
@@ -458,6 +465,13 @@ function Opening() {
       const kind = momentKinds.find(value => momentActivity(value) === task.activityId);
       if (kind) openMoment(kind, true);
     }
+  }
+
+  function openNextOverviewEpisode() {
+    const progress = storedReadingProgress.current.overview;
+    const resume = getOverviewResumes(progress)[0] ?? overviewEpisodes.find(item => !progress.completedIds.includes(item.id));
+    goTo('bible-overview', true);
+    if (resume) openOverviewEpisode(resume.id);
   }
 
   function saveReadingProgress(next: ReadingProgress) {
@@ -505,15 +519,22 @@ function Opening() {
       saveReadingProgress({ ...current, overview: rememberEpisode(current.overview, id) });
     }
     setOverviewSection(episode.testament);
+    setOverviewJustRead(false);
     setOverviewEpisodeId(id);
   }
 
-  function advanceOverviewEpisode(id: string, nextId?: string) {
+  function advanceOverviewEpisode(id: string, nextId?: string, answered = false) {
+    if (answered && childMode && config.external?.task.kind === 'overview') {
+      void parents.complete('overview:' + id).catch(() => undefined);
+    } else if (answered && !childMode) {
+      void tovaAndroid?.completeShieldEpisode?.(id).catch(() => undefined);
+    }
     const current = storedReadingProgress.current;
     const completedIds = current.overview.completedIds.includes(id)
       ? current.overview.completedIds : [...current.overview.completedIds, id];
     const overview = rememberEpisode({ ...current.overview, completedIds }, nextId ?? id);
     saveReadingProgress({ ...current, overview });
+    setOverviewJustRead(Boolean(nextId));
     setOverviewEpisodeId(nextId ?? null);
   }
 
@@ -680,7 +701,7 @@ function Opening() {
     ? currentPeriod : momentKinds.find(kind => canOpenStep(kind, parentsState, childHasFeed));
   const canBrowseStories = canOpenStep('scroll', parentsState, childHasFeed);
   const hasTimeSettings = childMode && hasChildTimeSettings(parentsState);
-  const showTimeOnHome = hasTimeSettings && parentsState.externalStatus === 'task';
+  const showTimeOnHome = hasTimeSettings && (parentsState.externalStatus === 'task' || parentsState.externalStatus === 'lesson');
   const homeIntroTop = Math.max(top + (compactHeight ? 54 : 68), compactHeight ? 56 : 76,
     showWinterHomeDecor ? garlandTop + winterGarlandHeight + 3 : 0);
   const dockBottom = Math.max(16, bottom + 10);
@@ -726,7 +747,6 @@ function Opening() {
           </Text>
         )}
         <WeekLights log={dailyLog} lang={lang} today={getTovaDay(clock)} calendarOnly={isFamilyHome} />
-        {includeMood && canOpenStep('mood', parentsState, childHasFeed) && <MoodEntry lang={lang} onPress={() => goTo('mood')} />}
       </View>
     );
   }
@@ -801,10 +821,12 @@ function Opening() {
       {ready && parents.ready && overviewEpisode && (
         <BibleOverviewEpisode key={overviewEpisode.id} episode={overviewEpisode} lang={lang}
           completed={readingProgress.overview.completedIds.includes(overviewEpisode.id)}
+          completedIds={readingProgress.overview.completedIds}
+          justRead={overviewJustRead} reduceMotion={reduceMotion} canSkipQuiz={!childMode}
           bookmarked={readingProgress.overview.bookmarks.includes(overviewEpisode.id)}
           onBookmark={() => toggleOverviewBookmark(overviewEpisode.id)}
           textSize={preferences.readerTextSize} onTextSizeChange={readerTextSize => updatePreferences({ readerTextSize })}
-          onClose={() => setOverviewEpisodeId(null)} onReadBible={openBibleReference}
+          onClose={() => setOverviewEpisodeId(null)} onReadBible={childMode && !childCanReadBible ? undefined : openBibleReference}
           readerOpen={bibleRequest !== null}
           onNext={advanceOverviewEpisode}
           onSave={(fragment, note) => addJournalEntry(note, { ...fragment, type: 'overview', episodeId: overviewEpisode.id })} />
@@ -939,24 +961,22 @@ function Opening() {
                 <View style={styles.familyHomeActions} onLayout={event => setFamilyActionsHeight(event.nativeEvent.layout.height)}>
                   {lesson && <DailyLessonCard lang={lang} lesson={lesson} compact={compactFamilyCards} onOpen={() => goTo('daily-lesson', true)} />}
                   <View style={styles.familyHomeShortcuts}>
-                    {(homePeriod || canBrowseStories) && (
-                      <View style={styles.familyShortcutRow}>
-                        {homePeriod && <ChildHomeButton kind="prayer" label={childText.versePrayer} description={familyText.homePrayerNote} compact={compactFamilyCards}
-                          hint={todayEntry?.[homePeriod] ? childText.versePrayerDone : undefined}
-                          onPress={() => openMoment(homePeriod, true)} />}
-                        {canBrowseStories && <ChildHomeButton kind="stories" label={t.parentsCatalog} description={familyText.homeStoriesNote}
-                          compact={compactFamilyCards} onPress={() => goTo('scroll', true)} />}
-                      </View>
-                    )}
-                    <View style={styles.familyShortcutRow}>
-                      <ChildHomeButton kind="letter" label={familyText.dailyMessage} unread={!!parentMessageDay && !messageOpened}
+                    {pairs([
+                      canOpenStep('bible-overview', parentsState, childHasFeed) && <ChildHomeButton key="bible" kind="bible" label={overviewText.title}
+                        description={familyText.homeBibleNote} compact={compactFamilyCards} onPress={() => goTo('bible-overview', true)} />,
+                      canBrowseStories && <ChildHomeButton key="stories" kind="stories" label={t.parentsCatalog} description={familyText.homeStoriesNote}
+                        compact={compactFamilyCards} onPress={() => goTo('scroll', true)} />,
+                      homePeriod && <ChildHomeButton key="prayer" kind="prayer" label={childText.versePrayer} description={familyText.homePrayerNote} compact={compactFamilyCards}
+                        hint={todayEntry?.[homePeriod] ? childText.versePrayerDone : undefined}
+                        onPress={() => openMoment(homePeriod, true)} />,
+                      <ChildHomeButton key="letter" kind="letter" label={familyText.dailyMessage} unread={!!parentMessageDay && !messageOpened}
                         description={parentMessageDay ? familyText.homeMessageNote : undefined} compact={compactFamilyCards}
                         hint={parentMessageDay ? (messageOpened ? familyText.messageRead : familyText.letter) : undefined}
-                        onPress={() => goTo('family-letter', true)} />
-                      {familyDay?.together && <ChildHomeButton kind="together" label={familyText.together}
+                        onPress={() => goTo('family-letter', true)} />,
+                      familyDay?.together && <ChildHomeButton key="together" kind="together" label={familyText.together}
                         description={familyText.homeTogetherNote} compact={compactFamilyCards}
-                        hint={togetherFinished ? familyText.togetherDone : familyText.invite} onPress={() => goTo('family-together', true)} />}
-                    </View>
+                        hint={togetherFinished ? familyText.togetherDone : familyText.invite} onPress={() => goTo('family-together', true)} />,
+                    ]).map(row => <View key={row[0].key} style={styles.familyShortcutRow}>{row}</View>)}
                     {showTimeOnHome && (
                       <View style={styles.familyShortcutRow}>
                         <ChildHomeButton kind="time" label={childText.time} onPress={() => goTo('child-time', true)} />
@@ -968,29 +988,27 @@ function Opening() {
 
               {step === 'home' && !childMode && (
                 <View style={styles.homeActions}>
-                  {homePeriod && <HomeAction
-                    label={resumeCurrent && homePeriod === currentPeriod ? t.resumeMoment : periodButtonLabel}
-                    onPress={() => openMoment(homePeriod)}
-                    evening={homePeriod === 'evening'}
-                    done={!resumeCurrent && Boolean(todayEntry?.[homePeriod])}
-                    compact={compact}
-                  />}
-                  <HomeAction label={overviewText.title} hint={overviewText.homeDescription}
-                    onPress={() => goTo('bible-overview')} compact={compact} book />
-                  {canBrowseStories && <HomeTile
-                    label={t.discoverTitle}
-                    description={t.discoverSub}
-                    onPress={() => goTo('scroll')}
-                    a11yLabel={t.discoverA11y}
-                    compact={compact}
-                    icon={(
-                      <Svg width={18} height={18} viewBox="0 0 24 24">
-                        <Circle cx="12" cy="12" r="9" fill="none" stroke="#ebc278" strokeWidth="1.9" />
-                        <Path d="M 15.6 8.4 L 13.4 13.4 L 8.4 15.6 L 10.6 10.6 Z" fill="#ebc278" />
-                      </Svg>
-                    )}
-                  />}
+                  <View style={styles.homeChoices}>
+                    {homePeriod && <HomeChoice
+                      label={resumeCurrent && homePeriod === currentPeriod ? t.resumeMoment : periodButtonLabel}
+                      onPress={() => openMoment(homePeriod)}
+                      icon={homePeriod === 'evening' ? 'moon' : 'sun'}
+                      tone={homePeriod === 'evening' ? 'evening' : 'morning'}
+                      done={!resumeCurrent && Boolean(todayEntry?.[homePeriod])}
+                      compact={compact}
+                    />}
+                    <HomeChoice label={overviewText.title} hint={overviewText.homeDescription}
+                      onPress={() => goTo('bible-overview')} icon="book" compact={compact} />
+                    {canBrowseStories && <HomeChoice
+                      label={t.discoverTitle}
+                      a11yLabel={t.discoverA11y}
+                      onPress={() => goTo('scroll')}
+                      icon="compass"
+                      compact={compact}
+                    />}
+                  </View>
                   <View style={styles.homeLinks}>
+                    {canOpenStep('mood', parentsState, childHasFeed) && <MoodEntry lang={lang} onPress={() => goTo('mood')} />}
                     {resumeOther && (
                       <Pressable onPress={() => openMoment(resumeOther)} accessibilityRole="button" hitSlop={8}>
                         <Text style={styles.homeLink}>{t.resumeMoment} · {t.periodShort[resumeOther]}</Text>
@@ -1061,7 +1079,7 @@ function Opening() {
                     scroll.current?.scrollTo({ y: 0, animated: false });
                     setOverviewSection(null);
                   }}
-                  onReadBible={openBibleReference} />
+                  onReadBible={childMode && !childCanReadBible ? undefined : openBibleReference} />
               )}
 
               {step === 'mood' && (
@@ -1074,7 +1092,8 @@ function Opening() {
                 <DailyLessonView key={lesson.day + lesson.storyId} lang={lang} lesson={lesson} familyDay={familyDay}
                   onReadBible={childCanReadBible ? openBibleReference : undefined}
                   onAdvance={() => scroll.current?.scrollTo({ y: 0, animated: false })}
-                  onSubmit={answer => parents.finishLesson(lesson, answer)} />
+                  onSubmit={answer => parents.finishLesson(lesson, answer)}
+                  onDone={() => goTo('home')} />
               )}
               {step === 'family-together' && familyDay?.together && (
                 <FamilyTogether key={familyDay.day + ':' + familyActionKey(familyDay, 'together')} lang={lang} day={familyDay}
@@ -1130,9 +1149,15 @@ function canOpenStep(step: Step, state: ParentsChildState, hasFeed: boolean) {
     return task?.kind === 'activity' && !!task.activityId?.startsWith('feed:') && isAllowed(config, task.activityId);
   }
   if (step === 'scroll') return hasFeed;
+  if (step === 'bible-overview') return isAllowed(config, overviewActivity);
   const moment = momentKinds.find(kind => step === kind);
   const activity = moment ? momentActivity(moment) : isStoryFlow(step) ? 'creation' : step;
   return Boolean(moment || activity === 'creation' || step === 'mood') && isAllowed(config, activity);
+}
+
+function pairs(items: (ReactElement | false | null | undefined | '')[]) {
+  const shown = items.filter((item): item is ReactElement => !!item);
+  return Array.from({ length: Math.ceil(shown.length / 2) }, (_, index) => shown.slice(index * 2, index * 2 + 2));
 }
 
 function isStoryFlow(step: Step) {
@@ -1264,95 +1289,69 @@ function TovaBrand({ compact = false, subtitle }: { compact?: boolean; subtitle?
   );
 }
 
-function HomeTile({ label, description, a11yLabel, icon, compact, onPress }: {
-  label: string;
-  description?: string;
-  a11yLabel?: string;
-  icon: ReactNode;
-  compact: boolean;
-  onPress: () => void;
-}) {
+const sunRays = [0, 45, 90, 135, 180, 225, 270, 315];
+
+function HomeChoiceIcon({ icon, tone, size }: { icon: 'sun' | 'moon' | 'book' | 'compass'; tone: 'morning' | 'evening' | 'glass'; size: number }) {
+  const disc = tone === 'morning' ? '#d6a45c' : tone === 'evening' ? '#425640' : '#ebc27824';
+  const ink = tone === 'glass' ? '#ebc278' : '#fff8e3';
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={a11yLabel ?? label}
-      style={({ pressed }) => [styles.discoverButton, compact && styles.discoverButtonCompact, pressed && styles.pressed]}
-    >
-      <View style={styles.discoverLeft}>
-        {icon}
-        <View style={styles.tileCopy}>
-          <Text style={styles.discoverTitle}>{label}</Text>
-          {description && <Text style={styles.discoverSub}>{description}</Text>}
-        </View>
-      </View>
-      <Text style={styles.discoverArrow}>›</Text>
-    </Pressable>
+    <Svg width={size} height={size} viewBox="0 0 40 40">
+      <Circle cx="20" cy="20" r="18" fill={disc} />
+      {icon === 'book' ? (
+        <Path d="M20 14Q16 11 10 13V27Q16 25 20 28Q24 25 30 27V13Q24 11 20 14ZM20 14V28"
+          fill="none" stroke={ink} strokeWidth={2} strokeLinejoin="round" />
+      ) : icon === 'compass' ? (
+        <>
+          <Circle cx="20" cy="20" r="9.5" fill="none" stroke={ink} strokeWidth="1.9" />
+          <Path d="M 23.8 16.2 L 21.5 21.5 L 16.2 23.8 L 18.5 18.5 Z" fill={ink} />
+        </>
+      ) : icon === 'moon' ? (
+        <Path d="M 22.8 11.8 A 7.6 7.6 0 1 0 26.8 25.1 A 6.2 6.2 0 1 1 22.8 11.8 Z" fill={ink} />
+      ) : (
+        <>
+          <Circle cx="20" cy="20" r="4.6" fill={ink} />
+          {sunRays.map((deg) => {
+            const rad = (deg * Math.PI) / 180;
+            return (
+              <Line key={deg}
+                x1={20 + Math.cos(rad) * 6.8} y1={20 + Math.sin(rad) * 6.8}
+                x2={20 + Math.cos(rad) * 9.3} y2={20 + Math.sin(rad) * 9.3}
+                stroke={ink} strokeWidth="1.8" strokeLinecap="round" />
+            );
+          })}
+        </>
+      )}
+    </Svg>
   );
 }
 
-function HomeAction({ label, hint, onPress, evening = false, book = false, done = false, compact = false }: {
+function HomeChoice({ label, hint, a11yLabel, onPress, icon, tone = 'glass', done = false, compact = false }: {
   label: string;
   hint?: string;
+  a11yLabel?: string;
   onPress: () => void;
-  evening?: boolean;
-  book?: boolean;
+  icon: 'sun' | 'moon' | 'book' | 'compass';
+  tone?: 'morning' | 'evening' | 'glass';
   done?: boolean;
   compact?: boolean;
 }) {
-  const sunRays = [0, 45, 90, 135, 180, 225, 270, 315];
-  const badgeSize = compact ? 30 : 36;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress}
-      style={[styles.homeButton, compact && styles.homeButtonCompact]}>
-      {({ pressed }) => (
-        <View style={[
-          styles.homeButtonBody,
-          compact && styles.homeButtonBodyCompact,
-          evening ? styles.homeButtonEvening : styles.homeButtonMorning,
-          pressed && styles.homeButtonPressed,
-        ]}>
-          <View pointerEvents="none" style={styles.homeBadge}>
-            <Svg width={badgeSize} height={badgeSize} viewBox="0 0 40 40">
-              <Circle cx="20" cy="20" r="17" fill={evening ? '#425640' : '#d6a45c'} />
-              {book ? (
-                <Path d="M20 14Q16 11 10 13V27Q16 25 20 28Q24 25 30 27V13Q24 11 20 14ZM20 14V28"
-                  fill="none" stroke="#fff8e3" strokeWidth={2} strokeLinejoin="round" />
-              ) : evening ? (
-                <Path
-                  d="M 22.8 11.8 A 7.6 7.6 0 1 0 26.8 25.1 A 6.2 6.2 0 1 1 22.8 11.8 Z"
-                  fill="#fff5dc"
-                />
-              ) : (
-                <>
-                  <Circle cx="20" cy="20" r="4.6" fill="#fff8e3" />
-                  {sunRays.map((deg) => {
-                    const rad = (deg * Math.PI) / 180;
-                    return (
-                      <Line
-                        key={deg}
-                        x1={20 + Math.cos(rad) * 6.8}
-                        y1={20 + Math.sin(rad) * 6.8}
-                        x2={20 + Math.cos(rad) * 9.3}
-                        y2={20 + Math.sin(rad) * 9.3}
-                        stroke="#fff8e3"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                      />
-                    );
-                  })}
-                </>
-              )}
-            </Svg>
-          </View>
-          <Text style={[styles.homeButtonText, compact && styles.homeButtonTextCompact, evening && styles.homeButtonTextEvening]}>{label}</Text>
-          {done && (
-            <View pointerEvents="none" style={[styles.doneBadge, evening && styles.doneBadgeEvening]}>
-              <Svg width={14} height={14} viewBox="0 0 16 16">
-                <Path d="M 3.2 8.4 L 6.5 11.6 L 13 4.8" fill="none" stroke={evening ? '#fff8e7' : '#3b2610'} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-              </Svg>
-            </View>
-          )}
+    <Pressable accessibilityRole="button" accessibilityLabel={a11yLabel ?? label} accessibilityHint={hint}
+      accessibilityState={done ? { checked: true } : undefined} onPress={onPress}
+      style={({ pressed }) => [
+        styles.homeChoice,
+        compact && styles.homeChoiceCompact,
+        tone === 'morning' ? styles.homeChoiceMorning : tone === 'evening' ? styles.homeChoiceEvening : styles.homeChoiceGlass,
+        pressed && styles.homeChoicePressed,
+      ]}>
+      <HomeChoiceIcon icon={icon} tone={tone} size={compact ? 26 : 30} />
+      <Text numberOfLines={2} style={[styles.homeChoiceText, compact && styles.homeChoiceTextCompact,
+        tone === 'morning' && styles.homeChoiceTextMorning]}>{label}</Text>
+      {done && (
+        <View pointerEvents="none" style={[styles.doneBadge, tone === 'evening' && styles.doneBadgeEvening]}>
+          <Svg width={11} height={11} viewBox="0 0 16 16">
+            <Path d="M 3.2 8.4 L 6.5 11.6 L 13 4.8" fill="none" stroke={tone === 'evening' ? '#fff8e7' : '#3b2610'} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          </Svg>
         </View>
       )}
     </Pressable>
@@ -1441,27 +1440,36 @@ const styles = StyleSheet.create({
   storyCardTopCompact: { left: 16, right: 16 },
   storyCardSide: { position: 'absolute', zIndex: 2 },
   panel: { width: '100%' },
-  homeButton: { width: '100%', marginBottom: 6 },
-  homeButtonCompact: { marginBottom: 4 },
-  homeButtonBody: {
-    minHeight: 58,
-    borderRadius: 29,
-    justifyContent: 'center',
+  homeChoices: { width: '100%', flexDirection: 'row', alignItems: 'stretch', gap: 8, marginBottom: 2 },
+  homeChoice: {
+    flex: 1,
+    minHeight: 78,
     alignItems: 'center',
-    borderBottomWidth: 4,
-    boxShadow: '0px 8px 20px #0a120e45',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingTop: 9,
+    paddingBottom: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderBottomWidth: 3,
+    boxShadow: '0px 6px 16px #0a120e40',
   },
-  homeButtonBodyCompact: { minHeight: 48, borderRadius: 24, borderBottomWidth: 3 },
-  homeButtonMorning: { backgroundColor: '#ebc278', borderBottomColor: '#be8e47' },
-  homeButtonEvening: { backgroundColor: '#566b51', borderBottomColor: '#364633' },
-  homeButtonPressed: { transform: [{ translateY: 2 }], borderBottomWidth: 2 },
-  homeBadge: { position: 'absolute', left: 12, top: 0, bottom: 0, justifyContent: 'center', alignItems: 'center' },
+  homeChoiceCompact: { minHeight: 68, paddingTop: 7, paddingBottom: 6, borderRadius: 17, gap: 3 },
+  homeChoiceMorning: { backgroundColor: '#ebc278', borderColor: '#f6d99c', borderBottomColor: '#be8e47' },
+  homeChoiceEvening: { backgroundColor: '#566b51', borderColor: '#6c8366', borderBottomColor: '#364633' },
+  homeChoiceGlass: { backgroundColor: '#101914b8', borderColor: '#fcf2d930', borderBottomColor: '#fcf2d91a' },
+  homeChoicePressed: { transform: [{ translateY: 2 }], borderBottomWidth: 1 },
+  homeChoiceText: { color: '#fff8e7', fontFamily: fonts.semibold, fontSize: 13.5, lineHeight: 16, textAlign: 'center' },
+  homeChoiceTextCompact: { fontSize: 12.5, lineHeight: 15 },
+  homeChoiceTextMorning: { color: '#4b3215' },
   doneBadge: {
     position: 'absolute',
-    right: 14,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    top: 6,
+    right: 6,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: '#d6a45c66',
     justifyContent: 'center',
     alignItems: 'center',
@@ -1496,30 +1504,7 @@ const styles = StyleSheet.create({
   familyHomeActions: { gap: 8 },
   familyHomeShortcuts: { gap: 7 },
   familyShortcutRow: { flexDirection: 'row', gap: 8 },
-  homeLinks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 16 },
-  homeButtonText: { color: '#4b3215', fontFamily: fonts.semibold, fontSize: 17, textAlign: 'center',
-    paddingHorizontal: 48, paddingVertical: 14 },
-  homeButtonTextCompact: { fontSize: 15.5, paddingLeft: 46, paddingRight: 16, paddingVertical: 12 },
-  homeButtonTextEvening: { color: '#fff8e7' },
-  discoverButton: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 7,
-    borderRadius: 18,
-    backgroundColor: '#101914a6',
-    borderWidth: 1,
-    borderColor: '#fcf2d930',
-    marginBottom: 2,
-  },
-  discoverButtonCompact: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 17, marginBottom: 1 },
-  discoverLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  tileCopy: { flex: 1 },
-  discoverTitle: { color: '#fff8e7', fontFamily: fonts.semibold, fontSize: 15, lineHeight: 18 },
-  discoverSub: { color: '#e8d7b7c8', fontFamily: fonts.regular, fontSize: 11, lineHeight: 14 },
-  discoverArrow: { color: '#ebc278', fontFamily: fonts.semibold, fontSize: 22, lineHeight: 24 },
+  homeLinks: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 18 },
   homeLink: { color: '#fff0d2', fontFamily: fonts.medium, fontSize: 14.5, paddingVertical: 6, textAlign: 'center',
     textShadowColor: '#17221dd9', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 5 },
   chapter: { paddingHorizontal: 25 },

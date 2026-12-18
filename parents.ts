@@ -1,3 +1,4 @@
+import { overviewLabels } from './bibleOverview';
 import { getDateKey, momentKinds, type MomentKind } from './daily';
 import { familyDayOn, familyPlanDays, type FamilyPlan, type FamilyProgress } from './familyPlan';
 import { strings, type Lang } from './i18n';
@@ -7,8 +8,11 @@ import { getFeedItems, type FeedItem } from './verses';
 export type Schedule = { days: number[]; start: number; end: number };
 export type FamilyReading = { storyId: string; question: string; completed: boolean };
 export type DailyLesson = { day: string; storyId: string; answer: string | null };
-export type ParentsTask = { kind: 'moment' | 'activity' | 'manual' | 'family'; activityId?: string; title?: string };
-export type ExternalRule = { packages: string[]; schedule: Schedule; minutes: number; task: ParentsTask };
+// An overview task earns `minutes` per Bible in Brief episode after the daily time runs out, up to `max` episodes a day.
+export type ParentsTask = { kind: 'moment' | 'activity' | 'manual' | 'family' | 'overview'; activityId?: string; title?: string; minutes?: number; max?: number };
+export type ExternalRule = { packages: string[]; schedule: Schedule; minutes: number; task: ParentsTask; unlockLesson?: boolean };
+export const overviewRewardMinutes = 15;
+export const overviewRewardMax = 2;
 export type ParentsConfig = {
   allowed: string[] | null;
   bibleReading?: boolean;
@@ -18,7 +22,7 @@ export type ParentsConfig = {
   familyPlan?: FamilyPlan | null;
   external: ExternalRule | null;
 };
-export type ExternalStatus = 'off' | 'permissions' | 'outside' | 'task' | 'allowed' | 'exhausted' | 'suspended';
+export type ExternalStatus = 'off' | 'permissions' | 'outside' | 'lesson' | 'task' | 'allowed' | 'exhausted' | 'suspended';
 export type ParentsChildState = {
   config: ParentsConfig;
   protected: boolean;
@@ -26,6 +30,8 @@ export type ParentsChildState = {
   externalRemaining: number;
   nextReset: number;
   familyProgress?: FamilyProgress;
+  // Bible in Brief episodes counted today toward an unlock task.
+  externalProgress?: number;
 };
 export type ParentsApp = { id: string; label: string };
 export type ParentsUsage = { status: 'ok' | 'permission' | 'unavailable'; days: string[]; apps: { id: string; label: string; totals: (number | null)[] }[] };
@@ -43,6 +49,7 @@ export const initialDailyMinutes = 5;
 export const isAllowed = (config: ParentsConfig, id: string) => config.allowed === null || config.allowed.includes(id);
 export const momentActivity = (kind: MomentKind) => 'moment:' + kind;
 export const feedActivity = (id: string) => 'feed:' + id;
+export const overviewActivity = 'bible-overview';
 
 export function getChildFeed(lang: Lang): FeedItem[] {
   return getFeedItems(lang).flatMap(item => {
@@ -90,6 +97,7 @@ export function getParentsCatalog(lang: Lang) {
     { id: 'creation', title: t.replayStory, group: 'activities' },
     ...momentKinds.map(kind => ({ id: momentActivity(kind), title: t.periodShort[kind], group: 'activities' })),
     { id: 'mood', title: t.moodTitle, group: 'activities' },
+    { id: overviewActivity, title: overviewLabels[lang].title, group: 'activities' },
     ...getChildFeed(lang).map(item => ({ id: feedActivity(item.id), title: item.title || item.reference, group: item.category })),
   ];
 }
@@ -102,6 +110,11 @@ export function taskLabel(task: ParentsTask, lang: Lang) {
   if (task.kind === 'manual') return task.title;
   if (task.kind === 'activity') return getParentsCatalog(lang).find(item => item.id === task.activityId)?.title;
   if (task.kind === 'family') return lang === 'ro' ? 'Lectură în familie' : 'Family reading';
+  if (task.kind === 'overview') {
+    const minutes = task.minutes ?? overviewRewardMinutes;
+    return lang === 'ro' ? `Biblia pe scurt · +${minutes} min pentru fiecare episod`
+      : `Bible in Brief · +${minutes} min for each episode`;
+  }
   return lang === 'ro' ? 'Încheie un răgaz' : 'Finish a quiet moment';
 }
 
@@ -119,6 +132,8 @@ export function configConflict(config: ParentsConfig, today = new Date()): 'fami
   if (task?.kind === 'family' && !config.family) return 'family';
   if (task?.kind === 'moment' && !taskMoment(config, 'morning')) return 'task';
   if (task?.kind === 'activity' && (!task.activityId || !isAllowed(config, task.activityId))) return 'task';
+  if (task?.kind === 'overview' && !isAllowed(config, overviewActivity)) return 'task';
+  if (config.external?.unlockLesson && !getLessonToday(config, today)) return 'lesson';
   return null;
 }
 

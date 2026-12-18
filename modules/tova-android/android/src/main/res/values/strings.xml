@@ -17,6 +17,11 @@
   <string name="tova_parents_manual">Ask your parent to confirm this task: %1$s</string>
   <string name="tova_parents_family">Read together and ask your parent to mark it done.</string>
   <string name="tova_parents_activity">Finish the activity your parent picked in Tova.</string>
+  <string name="tova_parents_overview">Read a Bible in Brief episode in Tova and answer its questions to earn %1$d more minutes.</string>
+  <string name="tova_parents_lesson">Finish today’s story in Tova to unlock this app.</string>
+  <string name="tova_shield_limit_earn">Your daily time on %1$s is up. Read a Bible in Brief episode in Tova and answer its questions to earn %2$d more minutes.</string>
+  <string name="tova_shield_limit_done">Your daily time on %1$s is up. It starts again tomorrow morning.</string>
+  <string name="tova_shield_open_overview">Open Bible in Brief</string>
   <string name="tova_parents_moment">Take a quiet moment in Tova.</string>
   <string name="tova_parents_after_limit">Your time in this app is up. %1$s</string>
   <string name="tova_parents_open_task">Open the task in Tova</string>

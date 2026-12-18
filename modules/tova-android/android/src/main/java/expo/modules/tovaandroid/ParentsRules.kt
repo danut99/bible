@@ -93,7 +93,18 @@ internal object ParentsRules {
   }
 
   data class External(val status: String, val remaining: Long = 0, val reset: Long = 0, val task: String = "",
-    val title: String = "", val day: String = "", val closes: Long = 0, val revision: Long = 0)
+    val title: String = "", val day: String = "", val closes: Long = 0, val revision: Long = 0, val reward: Int = 0)
+
+  // The child's apps stay paused until today's story is finished, when the parent asks for it.
+  private fun lessonPending(config: JSONObject, rule: JSONObject, time: Long): Boolean {
+    if (!rule.optBoolean("unlockLesson")) return false
+    val lesson = config.optJSONObject("lesson")
+    return lesson == null || lesson.optString("day") != parentsDay(time, TimeZone.getDefault()) || lesson.isNull("answer")
+  }
+
+  // Bible in Brief episodes earn extra minutes after the daily time runs out, up to the parent's daily cap.
+  private fun overviewRewardsLeft(task: JSONObject, day: JSONObject) =
+    task.getString("kind") == "overview" && (day.optJSONArray("overviewRead")?.length() ?: 0) < task.optInt("max", 2)
 
   private fun external(context: Context, record: JSONObject, time: Long, checkPermissions: Boolean): External {
     if (!enabled(context, record)) return External("off")
@@ -102,16 +113,19 @@ internal object ParentsRules {
     val day = progress(record, "external", window)
     val task = rule.getJSONObject("task")
     val remaining = externalRemaining(rule, day)
+    val taskOpen = if (task.getString("kind") == "overview") overviewRewardsLeft(task, day)
+      else !day.optBoolean(TASK_AFTER_LIMIT_DONE)
     val status = when {
       checkPermissions && (!context.hasUsageAccess() || !Settings.canDrawOverlays(context)) -> "permissions"
       day.optBoolean("suspended") -> "suspended"
-      remaining == 0L && !day.optBoolean(TASK_AFTER_LIMIT_DONE) -> "task"
+      lessonPending(config(record), rule, time) -> "lesson"
+      remaining == 0L && taskOpen -> "task"
       !window.open -> "outside"
       remaining == 0L -> "exhausted"
       else -> "allowed"
     }
     return External(status, remaining, window.reset, task.getString("kind"), task.optString("title"),
-      window.day, window.closes, record.optLong("externalRevision"))
+      window.day, window.closes, record.optLong("externalRevision"), task.optInt("minutes", 15))
   }
 
   @Synchronized
@@ -144,8 +158,12 @@ internal object ParentsRules {
     val config = config(record)
     val time = System.currentTimeMillis()
     val external = external(context, record, time, checkPermissions = true)
+    val rule = config.optJSONObject("external")
+    val overviewRead = if (rule == null) 0
+      else progress(record, "external", externalWindow(rule, time)).optJSONArray("overviewRead")?.length() ?: 0
     return JSONObject().put("config", config).put("protected", active)
       .put("externalStatus", external.status).put("externalRemaining", external.remaining)
+      .put("externalProgress", overviewRead)
       .put("nextReset", external.reset)
       .put("familyProgress", record.optJSONObject("familyProgress") ?: JSONObject()).toString()
   }
@@ -172,7 +190,11 @@ internal object ParentsRules {
       if (packages.toSet() != previousPackages || previousPackages.isEmpty()) {
         require(context.hasUsageAccess() && Settings.canDrawOverlays(context))
       }
-      require(task?.getString("kind") in setOf("moment", "activity", "family", "manual"))
+      require(task?.getString("kind") in setOf("moment", "activity", "family", "manual", "overview"))
+      if (task?.getString("kind") == "overview") {
+        require(task.getInt("minutes") in 5..60 && task.getInt("max") in 1..3 && allows(nextConfig, "bible-overview"))
+      }
+      if (rule.has("unlockLesson")) require(rule.get("unlockLesson") is Boolean)
       if (task?.getString("kind") == "manual") require(task.getString("title").trim().length in 1..120)
       if (task?.getString("kind") == "activity") require(allows(nextConfig, task.getString("activityId")))
       if (task?.getString("kind") == "moment") require(listOf("morning", "midday", "evening").any { allows(nextConfig, "moment:$it") })
@@ -334,6 +356,21 @@ internal object ParentsRules {
     val config = config(record)
     val rule = config.optJSONObject("external") ?: return
     val task = rule.getJSONObject("task")
+    if (task.getString("kind") == "overview") {
+      val episode = activity.removePrefix("overview:")
+      if (!activity.startsWith("overview:") || !episode.matches(Regex("[a-z0-9-]{1,48}")) || !allows(config, "bible-overview")) return
+      val time = System.currentTimeMillis()
+      val next = copy(record)
+      val day = progress(next, "external", externalWindow(rule, time))
+      // Episodes only earn time once the minutes are used up, so time can't be banked in advance.
+      if (day.optBoolean("suspended") || externalRemaining(rule, day) > 0L || !overviewRewardsLeft(task, day)) return
+      val read = day.optJSONArray("overviewRead")?.strings()?.toMutableSet() ?: mutableSetOf()
+      if (!read.add(episode)) return
+      day.put("overviewRead", JSONArray(read.toList()))
+      day.put("bonus", (day.optLong("bonus") + task.getInt("minutes") * 60_000L).coerceAtMost(1440 * 60_000L))
+      write(context, next.put("external", day))
+      return
+    }
     val valid = when (task.getString("kind")) {
       "moment" -> activity in setOf("moment:morning", "moment:midday", "moment:evening")
       "activity" -> activity == task.optString("activityId")

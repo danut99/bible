@@ -17,6 +17,11 @@
   <string name="tova_parents_manual">Roagă părintele să confirme sarcina: %1$s</string>
   <string name="tova_parents_family">Citiți împreună și roagă părintele să marcheze lectura ca terminată.</string>
   <string name="tova_parents_activity">Încheie în Tova activitatea aleasă de părinte.</string>
+  <string name="tova_parents_overview">Citește în Tova un episod din Biblia pe scurt și răspunde la întrebări ca să primești încă %1$d minute.</string>
+  <string name="tova_parents_lesson">Termină în Tova povestea de azi ca să deblochezi aplicația.</string>
+  <string name="tova_shield_limit_earn">Timpul de azi pentru %1$s s-a terminat. Citește în Tova un episod din Biblia pe scurt și răspunde la întrebări ca să primești încă %2$d minute.</string>
+  <string name="tova_shield_limit_done">Timpul de azi pentru %1$s s-a terminat. Începe din nou mâine dimineață.</string>
+  <string name="tova_shield_open_overview">Deschide Biblia pe scurt</string>
   <string name="tova_parents_moment">Ia-ți un răgaz în Tova.</string>
   <string name="tova_parents_after_limit">Timpul în această aplicație s-a terminat. %1$s</string>
   <string name="tova_parents_open_task">Deschide sarcina în Tova</string>

@@ -159,6 +159,15 @@ class TovaAndroidModule : Module() {
       selected.toList()
     }
 
+    AsyncFunction("getShieldLimits") { ShieldLimits.state(context) }
+
+    AsyncFunction("setShieldLimits") { config: String ->
+      ShieldLimits.configure(context, config)
+      ShieldLimits.state(context)
+    }
+
+    AsyncFunction("completeShieldEpisode") { episodeId: String -> ShieldLimits.completeEpisode(context, episodeId) }
+
     AsyncFunction("openUsageAccess") {
       context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }

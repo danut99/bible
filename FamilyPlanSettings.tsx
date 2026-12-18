@@ -131,8 +131,14 @@ export function getFamilyReport(state: ParentsChildState, now: Date) {
   const progress = state.familyProgress ?? {};
   const today = getDateKey(now);
   const recent = Array.from({ length: familyPlanLength }, (_, index) => familyDate(today, index - familyPlanLength + 1));
-  const calendar = (plan ? familyPlanDays(plan).map(entry => ({ date: entry.date, planDay: entry })) :
-    recent.map(date => ({ date, planDay: null }))).map(({ date, planDay }) => {
+  const planned: { date: Date; planDay: ReturnType<typeof familyPlanDays>[number] | null }[] = plan
+    ? familyPlanDays(plan).map(entry => ({ date: entry.date, planDay: entry }))
+    : recent.map(date => ({ date, planDay: null }));
+  const latest = state.config.lesson;
+  // A lesson finished before a future plan starts would otherwise be missing from the report.
+  const workedToday = !!progress[today]?.lessons?.length || (latest?.day === today && latest.answer != null);
+  const beforePlan = plan && workedToday && today < getDateKey(planned[0].date) ? [{ date: familyDate(today), planDay: null }] : [];
+  const calendar = [...beforePlan, ...planned].map(({ date, planDay }) => {
     const day = getDateKey(date);
     const entry = progress[day];
     const lessons = entry?.lessons ?? [];
@@ -143,15 +149,15 @@ export function getFamilyReport(state: ParentsChildState, now: Date) {
     const togetherDone = !!planDay?.together && entry?.together === familyActionKey(planDay, 'together');
     return { day, date, planDay, lessons, reflection, finished, opened, togetherDone };
   });
-  const completed = calendar.reduce((count, date) => count + (plan ? Number(date.finished) : date.lessons.length), 0);
-  return { calendar, completed, today };
+  const completed = calendar.reduce((count, date) => count + (plan ? Number(!!date.planDay && date.finished) : date.lessons.length), 0);
+  return { calendar, completed, today, planLength: planned.length };
 }
 
 export function FamilyPlanReport({ lang, state, now, loadUsage }: Props & { loadUsage?: () => Promise<ParentsUsage> }) {
   const t = familyLabels[lang];
   const plan = state.config.familyPlan;
   const titles = new Map(getChildFeed(lang).map(story => [story.id, story.title || story.reference]));
-  const { calendar, completed, today } = getFamilyReport(state, now);
+  const { calendar, completed, today, planLength } = getFamilyReport(state, now);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [usage, setUsage] = useState<ParentsUsage | null>(null);
   const op = useOperation(parentsLabels[lang].error);
@@ -162,7 +168,7 @@ export function FamilyPlanReport({ lang, state, now, loadUsage }: Props & { load
   const shortDate = (date: Date) => date.toLocaleDateString(lang, { month: 'short', day: 'numeric' });
   const storyStatus = selected.finished ? t.storyDone : selected.day < today ? t.missed : selected.day === today ? t.storyPending : t.upcoming;
   const count = completed.toLocaleString(lang);
-  const total = plan ? `${count} / ${calendar.length} ${t.reportLessons}` : `${count} ${completed === 1 ? t.reportLesson : t.reportLessons}`;
+  const total = plan ? `${count} / ${planLength} ${t.reportLessons}` : `${count} ${completed === 1 ? t.reportLesson : t.reportLessons}`;
   const reflection = selected.reflection;
   const prompt = reflection && lessonQuizzes[reflection.storyId]?.[lang].reflection;
 
@@ -302,8 +308,8 @@ function ReportItem({ lang, title, status, done }: { lang: Lang; title: string; 
 }
 
 const styles = StyleSheet.create({
-  dayTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  dayTab: { minWidth: 42, flexGrow: 1, minHeight: 48, paddingVertical: 5, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: '#deded1' },
+  dayTabs: { flexDirection: 'row', gap: 4 },
+  dayTab: { flex: 1, minWidth: 0, minHeight: 48, paddingVertical: 5, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: '#deded1' },
   daySelected: { backgroundColor: '#e5eee2', borderColor: '#789078' },
   dayLabel: { color: '#475a48', fontFamily: fonts.medium, fontSize: 13 },
   dateNumber: { color: '#253c30', fontFamily: fonts.semibold, fontSize: 17 },

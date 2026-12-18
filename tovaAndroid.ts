@@ -14,6 +14,15 @@ export type ShieldState = {
   stillnessChoices?: number;
 };
 
+export type ShieldLimitsState = {
+  limits: Record<string, number>;
+  remaining: Record<string, number>;
+  rewardMinutes: number;
+  rewardMax: number;
+  episodesToday: number;
+};
+export type ShieldLimitsConfig = { limits: Record<string, number>; rewardMinutes: number; rewardMax: number };
+
 export type ParentsProgressAction = 'confirm' | 'bonus' | 'suspend' | 'resume';
 export type ParentsApi = {
   hasParentsPin(): Promise<boolean>;
@@ -43,6 +52,10 @@ export const tovaAndroid = Platform.OS === 'android'
       startShield(): Promise<boolean>;
       resumeShield(): Promise<void>;
       stopShield(): Promise<boolean>;
+      // Older native builds have no per-app limits.
+      getShieldLimits?(): Promise<ShieldLimitsState>;
+      setShieldLimits?(config: string): Promise<ShieldLimitsState>;
+      completeShieldEpisode?(episodeId: string): Promise<boolean>;
     } & Partial<ParentsApi>>('TovaAndroid')
   : null;
 
@@ -51,7 +64,7 @@ export const parentsAndroid = tovaAndroid?.getParentsChildState && tovaAndroid.o
   ? tovaAndroid as typeof tovaAndroid & ParentsApi
   : null;
 
-export type TovaDestination = MomentKind | 'current' | 'shield' | 'parents-task';
+export type TovaDestination = MomentKind | 'current' | 'shield' | 'parents-task' | 'overview';
 
 export function listenToAndroidLinks(onOpen: (destination: TovaDestination) => void) {
   if (!tovaAndroid) return;
@@ -63,6 +76,7 @@ export function listenToAndroidLinks(onOpen: (destination: TovaDestination) => v
     if (url === 'tova://moment/current') onOpen('current');
     if (url === 'tova://quiet-shield') onOpen('shield');
     if (url === 'tova://parents/task') onOpen('parents-task');
+    if (url === 'tova://overview/next') onOpen('overview');
   }
 
   const subscription = Linking.addEventListener('url', ({ url }) => handle(url));

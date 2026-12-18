@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Keyboard, Text, View } from 'react-native';
+import { Image, Keyboard, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { BibleReaderLink } from './BibleReader';
 import { detailStyles } from './detailStyles';
 import { familyLabels, type FamilyPlanDay } from './familyPlan';
@@ -10,7 +11,7 @@ import { getChildFeed, type DailyLesson } from './parents';
 import { ParentsStoryTile } from './ParentsChild';
 import { Choice, ParentInput, parentsStyles } from './ParentsControls';
 import { parentsLabels } from './ParentsLabels';
-import { PlushButton } from './Plush';
+import { decorativeSvgProps, fonts, PlushButton } from './Plush';
 import { useReadAloud } from './useReadAloud';
 
 export function DailyLessonCard({ lang, lesson, compact, onOpen }: {
@@ -36,8 +37,9 @@ export function DailyLessonCard({ lang, lesson, compact, onOpen }: {
   );
 }
 
-export function DailyLessonView({ lang, lesson, familyDay, onSubmit, onAdvance, onReadBible }: {
+export function DailyLessonView({ lang, lesson, familyDay, onSubmit, onAdvance, onReadBible, onDone }: {
   lang: Lang; lesson: DailyLesson; onSubmit: (answer: string) => Promise<void>; onAdvance: () => void;
+  onDone: () => void;
   familyDay?: FamilyPlanDay | null;
   onReadBible?: (reference: string) => void;
 }) {
@@ -76,11 +78,21 @@ export function DailyLessonView({ lang, lesson, familyDay, onSubmit, onAdvance, 
 
   if (lesson.answer !== null) {
     return (
-      <View style={detailStyles.card}>
-        <Text accessibilityRole="header" style={parentsStyles.title}>{t.lessonDone}</Text>
-        <Text style={parentsStyles.subtitle}>{t.lessonTakeaway}</Text>
-        <Text style={parentsStyles.body}>{item.thought}</Text>
+      <View style={[detailStyles.card, styles.celebration]}>
+        <View style={styles.hero} accessible={false} pointerEvents="none">
+          <FeltStar size={26} style={styles.starLeft} />
+          <FeltStar size={34} style={styles.starTop} />
+          <FeltStar size={22} style={styles.starRight} />
+          <Image source={celebratingShepherd} resizeMode="contain" fadeDuration={0} style={styles.shepherd} />
+        </View>
+        <Text accessibilityRole="header" style={styles.title}>{t.lessonCelebrate}</Text>
+        <Text style={styles.subtitle}>{t.lessonCelebrateBody.replace('{title}', item.title || item.reference)}</Text>
+        <View style={styles.takeaway}>
+          <Text style={styles.takeawayLabel}>{t.lessonTakeaway}</Text>
+          <Text style={styles.takeawayText}>{item.thought}</Text>
+        </View>
         {familyDay && <FamilyDailyPractice lang={lang} day={familyDay} />}
+        <PlushButton label={strings[lang].backHome} onPress={onDone} />
       </View>
     );
   }
@@ -148,7 +160,37 @@ export function DailyLessonView({ lang, lesson, familyDay, onSubmit, onAdvance, 
       </Text>}
       {chosen !== null && !solved && !rereading && <PlushButton label={t.reread} tone="moss" onPress={() => setRereading(true)} />}
       {rereading && !solved && <Text style={parentsStyles.reading}>{item.body}</Text>}
-      {solved && <PlushButton label={t.nextQuestion} onPress={advance} />}
+      {solved && <PlushButton label={index === quiz.questions.length - 1 ? t.lastQuestion : t.nextQuestion} onPress={advance} />}
     </View>
   );
 }
+
+const celebratingShepherd = require('./assets/onboarding/shepherd-greeting.webp');
+
+function FeltStar({ size, style }: { size: number; style: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[{ position: 'absolute', width: size, height: size }, style]}>
+      <Svg width={size} height={size} viewBox="0 0 24 24" {...decorativeSvgProps}>
+        <Path d="M12 2.2l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17l-5.8 3.1 1.1-6.5L2.6 9l6.5-.9z"
+          fill="#efb94e" stroke="#c98a2c" strokeWidth={1.2} strokeLinejoin="round" />
+        <Path d="M12 5.4l2 4.1 4.5.6-3.3 3.2.8 4.5-4-2.1-4 2.1.8-4.5-3.3-3.2 4.5-.6z"
+          fill="none" stroke="#fff3d0" strokeWidth={0.9} strokeDasharray="1.6 1.4" strokeLinejoin="round" />
+      </Svg>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  celebration: { alignItems: 'center', gap: 10, paddingTop: 8 },
+  hero: { width: 190, height: 170, alignItems: 'center', justifyContent: 'flex-end' },
+  shepherd: { width: 160, height: 160 },
+  starLeft: { left: 6, top: 52 },
+  starTop: { right: 18, top: 4 },
+  starRight: { right: 0, top: 70 },
+  title: { color: '#3d2a16', fontFamily: fonts.semibold, fontSize: 30, lineHeight: 36, textAlign: 'center' },
+  subtitle: { color: '#5b4630', fontFamily: fonts.medium, fontSize: 16, lineHeight: 22, textAlign: 'center' },
+  takeaway: { alignSelf: 'stretch', gap: 4, padding: 14, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed',
+    borderColor: '#d9b77c', backgroundColor: '#fbefd6' },
+  takeawayLabel: { color: '#946225', fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase' },
+  takeawayText: { color: '#3d2a16', fontFamily: fonts.medium, fontSize: 17, lineHeight: 24 },
+});

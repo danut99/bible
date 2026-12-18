@@ -5,10 +5,10 @@ import Svg, { Path } from 'react-native-svg';
 import { BibleReaderLink } from './BibleReader';
 import { detailStyles } from './detailStyles';
 import type { Lang } from './i18n';
-import { getChildFeed, taskLabel, type ParentsChildState } from './parents';
+import { getChildFeed, overviewRewardMax, taskLabel, type ParentsChildState } from './parents';
 import { externalStatusLabel, parentsStyles } from './ParentsControls';
 import { parentsLabels } from './ParentsLabels';
-import { fonts, PlushButton } from './Plush';
+import { decorativeSvgProps, fonts, PlushButton } from './Plush';
 
 export function hasChildTimeSettings(state: ParentsChildState) {
   return state.externalStatus !== 'off';
@@ -33,16 +33,29 @@ export function ChildHomeButton({ kind, label, description, compact = false, hin
       )}
       {kind === 'time' ? (
         <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#f0c983" strokeWidth={1.7}
-          strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+          strokeLinecap="round" strokeLinejoin="round" {...decorativeSvgProps}>
           <Path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-15v5l3 2" />
         </Svg>
-      ) : <StorybookIcon kind={kind} size={compact ? 42 : 55} />}
+      ) : kind === 'bible' ? <OverviewIcon size={compact ? 40 : 50} /> : <StorybookIcon kind={kind} size={compact ? 42 : 55} />}
       <View style={styles.homeButtonCopy}>
         <Text style={[styles.homeButtonLabel, tone && { color: tone.ink }]}>{label}</Text>
         {description && !compact && <Text style={[styles.homeButtonDescription, tone && { color: tone.ink }]}>{description}</Text>}
       </View>
       {unread && <View style={styles.unreadDot} accessible={false} />}
     </Pressable>
+  );
+}
+
+const overviewArt = require('./assets/onboarding/bible-overview.png');
+
+// The lower-left panel of the Bible in Brief artwork shows Tova walking toward Noah's ark.
+function OverviewIcon({ size }: { size: number }) {
+  return (
+    <View accessible={false} pointerEvents="none"
+      style={{ width: size, height: size, margin: 2, overflow: 'hidden', borderRadius: size / 2, borderWidth: 2, borderColor: '#f3ecff' }}>
+      <Image source={overviewArt} resizeMode="stretch" accessible={false}
+        style={{ position: 'absolute', width: size * 2, height: size * 2, left: 0, top: -size }} />
+    </View>
   );
 }
 
@@ -64,6 +77,7 @@ const activityTones = {
   stories: { colors: ['#93dc9b', '#76c786', '#65b577'], edge: '#6db784', shadow: '#448453', glow: '#8de8a04f', highlight: '#b4efaa65', ink: '#183f26' },
   letter: { colors: ['#7bd4e9', '#60c6dc', '#4bb0ca'], edge: '#54acc2', shadow: '#287f97', glow: '#78d8ef50', highlight: '#a2e8ef65', ink: '#173f50' },
   together: { colors: ['#ffa991', '#fb947b', '#ef7f65'], edge: '#e48b72', shadow: '#b95a47', glow: '#ff9d8353', highlight: '#ffbc9b65', ink: '#592719' },
+  bible: { colors: ['#c9b6ec', '#b49dde', '#9f87cc'], edge: '#9c85c6', shadow: '#6a5596', glow: '#c2a8f450', highlight: '#ddd0f865', ink: '#2d1f4d' },
 } as const;
 
 export function ParentsChildCards({ lang, state, onTask }: {
@@ -77,11 +91,17 @@ export function ParentsChildCards({ lang, state, onTask }: {
     <View style={detailStyles.card}>
       <Text accessibilityRole="header" style={parentsStyles.subtitle}>{t.time}</Text>
       <Text style={parentsStyles.body}>{externalStatusLabel(externalStatus, lang)}</Text>
+      {externalStatus === 'lesson' && <PlushButton label={t.openLesson} onPress={onTask} />}
       {externalStatus === 'task' && (
         <>
           <Text style={parentsStyles.body}>{taskLabel(task, lang)}</Text>
+          {task.kind === 'overview' && (
+            <Text style={parentsStyles.body}>
+              {t.overviewProgress.replace('{n}', String(state.externalProgress ?? 0)).replace('{total}', String(task.max ?? overviewRewardMax))}
+            </Text>
+          )}
           {task.kind === 'manual' ? <Text style={parentsStyles.body}>{t.manualWait}</Text>
-            : <PlushButton label={t.openTask} onPress={onTask} />}
+            : <PlushButton label={task.kind === 'overview' ? t.openOverview : t.openTask} onPress={onTask} />}
           {task.kind === 'family' && <Text style={parentsStyles.body}>{t.manualWait}</Text>}
         </>
       )}
@@ -103,7 +123,7 @@ export function ParentsStoryTile({ label, title, action, status, onPress, listen
       <Pressable accessibilityRole="button" accessibilityLabel={`${action} · ${title}`} accessibilityHint={status} onPress={onPress}
         style={({ pressed }) => [styles.readingMain, compact && styles.readingMainCompact, pressed && styles.readingTilePressed]}>
         <View style={[styles.readingCrest, compact && styles.readingCrestCompact]} pointerEvents="none" accessible={false}>
-          <Svg width="100%" height="100%" viewBox="0 0 84 78" style={StyleSheet.absoluteFill} accessible={false}>
+          <Svg width="100%" height="100%" viewBox="0 0 84 78" style={StyleSheet.absoluteFill} {...decorativeSvgProps}>
             <Path d="M4 57V37c0-9 6-16 15-17 1-7 8-13 16-13 5 0 9 2 12 5 4-4 10-5 15-3 6 2 10 7 11 13 5 3 8 8 8 14v21Z" fill="#fff5dc" />
             <Path d="M4 55V37c0-9 6-16 15-17 1-7 8-13 16-13 5 0 9 2 12 5 4-4 10-5 15-3 6 2 10 7 11 13 5 3 8 8 8 14v19"
               fill="none" stroke="#dfbf88" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
